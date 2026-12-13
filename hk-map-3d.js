@@ -626,7 +626,9 @@ let hkIndex = new Map();
 let buildQueue = [];
 let buildCooldown = 0;
 let osmActive = 0;
-let osmTried = new Set();
+let osmAttempts = new Map();
+let osmSuccess = new Set();
+let osmRetryTimer = 0;
 
 let facadeTex = null;
 const MAT = {
@@ -647,6 +649,7 @@ const MAT = {
   lightR: new THREE.MeshBasicMaterial({ color: 0xff2a1a }),
   lightO: new THREE.MeshBasicMaterial({ color: 0xffa020 })
 };
+const roadSignTextures = new Map();
 
 function chunkKey(cx, cz) { return cx + ',' + cz; }
 
@@ -654,7 +657,7 @@ function chunkKey(cx, cz) { return cx + ',' + cz; }
 // 香港離線資料索引
 // ---------------------------------------------------------------------------
 function inSaikung(lat, lon) { return lat >= BBOX.s && lat <= BBOX.n && lon >= BBOX.w && lon <= BBOX.e; }
-function indexRoad(r, isOsm) {
+function indexRoad(r, isOsm, affected = null) {
   const pts = [];
   for (const [la, lo] of r.p) { const w = proj.toWorld(la, lo); pts.push(w); }
   const w = clamp(r.w || 6, 3.4, 24);
@@ -670,6 +673,7 @@ function indexRoad(r, isOsm) {
       const bx = lerp(a.x, b.x, t2), bz = lerp(a.z, b.z, t2);
       const mx = (ax + bx) / 2, mz = (az + bz) / 2;
       const key = chunkKey(Math.floor(mx / CHUNK), Math.floor(mz / CHUNK));
+      if (affected) affected.add(key);
       let ch = hkIndex.get(key);
       if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
       ch.roads.push({ ax, az, bx, bz, w, name, major: w >= 9 });
@@ -729,55 +733,113 @@ function reindexWorld() {
 // 幾何：道路
 // ---------------------------------------------------------------------------
 function makeRoadMesh(segs) {
-  const pos = [], norm = [], uv = [], idx = [];
-  const cpos = [], cidx = [];
-  let vi = 0;
-  for (const s of segs) {
-    const dx = s.bx - s.ax, dz = s.bz - s.az;
-    const len = Math.hypot(dx, dz);
-    if (len < 0.1) continue;
+  const pos = [], uv = [], idx = [];
+  const yPos = [], yIdx = [], wPos = [], wIdx = [];
+  const junctions = new Map();
+  function addQuad(out, indices, points) {
+    const base = out.length / 3;
+    for (const p of points) out.push(p[0], p[1], p[2]);
+    // 正確繞序：從上方看為逆時針，避免單面材質背面剔除。
+    indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  }
+  function addGroundQuad(out, indices, x1, z1, x2, z2, lift, halfWidth) {
+    const dx = x2 - x1, dz = z2 - z1, len = Math.hypot(dx, dz);
+    if (len < 0.01) return;
     const nx = -dz / len, nz = dx / len;
-    const hw = s.w / 2;
-    const y = terrainHeight((s.ax + s.bx) / 2, (s.az + s.bz) / 2) + 0.06;
-    const pts = [
-      [s.ax + nx * hw, s.az + nz * hw], [s.ax - nx * hw, s.az - nz * hw],
-      [s.bx - nx * hw, s.bz - nz * hw], [s.bx + nx * hw, s.bz + nz * hw]
-    ];
-    for (const p of pts) { pos.push(p[0], y, p[1]); norm.push(0, 1, 0); uv.push(p[0] * 0.08, p[1] * 0.08); }
-    idx.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
-    vi += 4;
-    // 中央標線
+    const xz = [[x1 + nx * halfWidth, z1 + nz * halfWidth], [x1 - nx * halfWidth, z1 - nz * halfWidth],
+      [x2 - nx * halfWidth, z2 - nz * halfWidth], [x2 + nx * halfWidth, z2 + nz * halfWidth]];
+    addQuad(out, indices, xz.map(([x, z]) => [x, terrainHeight(x, z) + lift, z]));
+  }
+  for (const s of segs) {
+    const dx = s.bx - s.ax, dz = s.bz - s.az, len = Math.hypot(dx, dz);
+    if (len < 0.1) continue;
+    const ex = dx / len, ez = dz / len, nx = -ez, nz = ex, hw = s.w / 2;
+    const steps = Math.max(1, Math.ceil(len / 18));
+    for (let i = 0; i < steps; i++) {
+      const t0 = i / steps, t1 = (i + 1) / steps;
+      const ax = lerp(s.ax, s.bx, t0), az = lerp(s.az, s.bz, t0);
+      const bx = lerp(s.ax, s.bx, t1), bz = lerp(s.az, s.bz, t1);
+      const corners = [[ax + nx * hw, az + nz * hw], [ax - nx * hw, az - nz * hw],
+        [bx - nx * hw, bz - nz * hw], [bx + nx * hw, bz + nz * hw]];
+      const base = pos.length / 3;
+      for (const [x, z] of corners) { pos.push(x, terrainHeight(x, z) + 0.055, z); uv.push(x * 0.08, z * 0.08); }
+      idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    }
+    for (const [x, z, inwardX, inwardZ] of [[s.ax, s.az, ex, ez], [s.bx, s.bz, -ex, -ez]]) {
+      const key = Math.round(x / 3) + ',' + Math.round(z / 3);
+      if (!junctions.has(key)) junctions.set(key, { x, z, roads: [] });
+      junctions.get(key).roads.push({ s, inwardX, inwardZ });
+    }
+    // 兩條分開的雙黃實線，逐段加密並貼合每個當地地形樣本。
     if (s.major && len > 6) {
-      const lw = 0.16, lh = 0.03;
-      const mx = (s.ax + s.bx) / 2, mz = (s.az + s.bz) / 2;
-      const cp = [[mx + nx * lw, mz + nz * lw], [mx - nx * lw, mz - nz * lw]];
-      const ex = dx / len, ez = dz / len;
-      const p2 = cp.map(p => [p[0] - ex * len / 2, p[1] - ez * len / 2]);
-      const p3 = cp.map(p => [p[0] + ex * len / 2, p[1] + ez * len / 2]);
-      const base = cpos.length / 3;
-      for (const p of [...p2, ...p3]) cpos.push(p[0], y + 0.02, p[1]);
-      cidx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      const steps = Math.max(1, Math.ceil(len / 10));
+      for (const off of [-0.16, 0.16]) for (let i = 0; i < steps; i++) {
+        const t0 = i / steps, t1 = (i + 1) / steps;
+        const x0 = lerp(s.ax, s.bx, t0) + nx * off, z0 = lerp(s.az, s.bz, t0) + nz * off;
+        const x1 = lerp(s.ax, s.bx, t1) + nx * off, z1 = lerp(s.az, s.bz, t1) + nz * off;
+        addGroundQuad(yPos, yIdx, x0 - ex * 0.055, z0 - ez * 0.055, x1 + ex * 0.055, z1 + ez * 0.055, 0.085, 0.055);
+      }
     }
   }
-  const grp = new THREE.Group();
+  // 只在真實端點三岔口加斑馬線；避免在長路段中間隨機產生。
+  for (const node of junctions.values()) {
+    const unique = new Map();
+    for (const link of node.roads) unique.set(link.s, link);
+    const links = [...unique.values()];
+    if (links.length < 3) continue;
+    links.sort((a, b) => a.s.w - b.s.w);
+    const road = links[0], width = Math.min(4.4, road.s.w * 0.43);
+    for (let stripe = 0; stripe < 6; stripe++) {
+      const along = 4.2 + stripe * 0.78;
+      const cx = node.x + road.inwardX * along, cz = node.z + road.inwardZ * along;
+      addGroundQuad(wPos, wIdx, cx - road.inwardX * 0.22, cz - road.inwardZ * 0.22,
+        cx + road.inwardX * 0.22, cz + road.inwardZ * 0.22, 0.105, width);
+    }
+  }
+  const group = new THREE.Group();
   if (pos.length) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    const m = new THREE.Mesh(g, MAT.asphalt);
-    m.receiveShadow = true;
-    grp.add(m);
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const mesh = new THREE.Mesh(g, MAT.asphalt); mesh.receiveShadow = true; group.add(mesh);
   }
-  if (cpos.length) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(cpos, 3));
-    g.setIndex(cidx);
-    const m = new THREE.Mesh(g, MAT.lineY);
-    grp.add(m);
+  if (yPos.length) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(yPos, 3));
+    g.setIndex(yIdx); g.computeVertexNormals(); group.add(new THREE.Mesh(g, MAT.lineY));
   }
-  return grp;
+  if (wPos.length) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wPos, 3));
+    g.setIndex(wIdx); g.computeVertexNormals(); group.add(new THREE.Mesh(g, MAT.lineW));
+  }
+  return group;
+}
+
+function makeRoadSigns(segs) {
+  const group = new THREE.Group(), placed = new Set();
+  for (const s of segs) {
+    if (!s.major || !s.name || s.name === '未命名道路' || placed.has(s.name)) continue;
+    const dx = s.bx - s.ax, dz = s.bz - s.az, len = Math.hypot(dx, dz);
+    if (len < 8) continue;
+    placed.add(s.name);
+    let texture = roadSignTextures.get(s.name);
+    if (!texture) {
+      const canvas = makeCanvas(512, 112), ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#12613f'; ctx.fillRect(0, 0, 512, 112);
+      ctx.strokeStyle = '#f5f0d8'; ctx.lineWidth = 8; ctx.strokeRect(5, 5, 502, 102);
+      ctx.fillStyle = '#fff9e6'; ctx.font = 'bold 52px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(s.name, 256, 56, 470); texture = canvasTexture(canvas); roadSignTextures.set(s.name, texture);
+    }
+    const mx = (s.ax + s.bx) / 2, mz = (s.az + s.bz) / 2;
+    const y = terrainHeight(mx, mz), width = clamp(s.w + 4, 8, 16), yaw = Math.atan2(dx, dz);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(width, 1.35), new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }));
+    board.position.set(mx, y + 5.7, mz); board.rotation.y = yaw; group.add(board);
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 5.2, 0.18), MAT.pole);
+      post.position.set(mx + Math.cos(yaw) * (width / 2 - 0.3) * side, y + 2.6, mz - Math.sin(yaw) * (width / 2 - 0.3) * side);
+      group.add(post);
+    }
+  }
+  return group.children.length ? group : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1067,6 +1129,8 @@ function buildChunk(cx, cz) {
   if (segs.length > 900) segs = segs.slice(0, 900);
   if (segs.length) {
     group.add(makeRoadMesh(segs));
+    const signs = makeRoadSigns(segs);
+    if (signs) group.add(signs);
     ch.roads = segs;
   }
   if (data && data.buildings.length) buildings = data.buildings;
@@ -1118,6 +1182,14 @@ function ensureChunk(cx, cz) {
 function updateChunks(dt, force = false) {
   if (!playerCar) return;
   const pcx = Math.floor(playerCar.pos.x / CHUNK), pcz = Math.floor(playerCar.pos.z / CHUNK);
+  osmRetryTimer -= dt;
+  if (osmRetryTimer <= 0) {
+    osmRetryTimer = 12;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const { lat, lon } = proj.toLatLon((pcx + dx) * CHUNK + 400, (pcz + dz) * CHUNK + 400);
+      if (Math.abs(lat - 22.3815) < 0.35 && Math.abs(lon - 114.273) < 0.45) queueOSM(pcx + dx, pcz + dz, lat, lon);
+    }
+  }
   // 卸載
   for (const [k, ch] of chunks) {
     if (Math.abs(ch.cx - pcx) > 3 || Math.abs(ch.cz - pcz) > 3) disposeChunk(ch);
@@ -1178,34 +1250,49 @@ async function idbPut(key, val) {
 }
 function queueOSM(cx, cz, lat, lon) {
   const key = 'osm_' + cx + ',' + cz;
-  if (osmTried.has(key) || osmActive >= 2) return;
-  osmTried.add(key);
+  const previous = osmAttempts.get(key);
+  if (osmSuccess.has(key) || osmActive >= 2 || (previous && Date.now() < previous.retryAt)) return;
+  const attempt = (previous?.attempt || 0) + 1;
+  osmAttempts.set(key, { attempt, retryAt: Date.now() + 8000 });
   osmActive++;
   (async () => {
+    let data = null, succeeded = false;
     try {
-      let data = await idbGet(key);
+      data = await idbGet(key);
       if (!data) {
         const d = 0.0042;
         const bbox = [lat - d, lon - d, lat + d, lon + d].map(v => v.toFixed(5)).join(',');
         const q = `[out:json][timeout:20];(way["highway"](${bbox});way["building"](${bbox});way["natural"="water"](${bbox});way["landuse"~"forest|park|grass|recreation_ground"](${bbox});node["highway"="bus_stop"](${bbox}););out geom;`;
         for (const m of OSM_MIRRORS) {
+          let timer = null;
           try {
             const ctl = new AbortController();
-            const timer = setTimeout(() => ctl.abort(), 9000);
+            timer = setTimeout(() => ctl.abort(), 5500);
             const res = await fetch(m, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
-            clearTimeout(timer);
             if (!res.ok) continue;
             const j = await res.json();
-            if (j && j.elements && j.elements.length) { data = j; await idbPut(key, j); break; }
-          } catch (e) {}
+            if (j && Array.isArray(j.elements)) { data = j; await idbPut(key, j); break; }
+          } catch (e) { /* timeout/鏡像錯誤：繼續下一個端點 */ }
+          finally { if (timer !== null) clearTimeout(timer); }
         }
       }
-      if (data && data.elements) applyOSM(cx, cz, data);
-    } catch (e) {} finally { osmActive--; }
+      if (data && Array.isArray(data.elements)) {
+        succeeded = true;
+        osmSuccess.add(key);
+        applyOSM(cx, cz, data);
+      }
+    } catch (e) { /* 保留離線保底路網，稍後自動重試 */ }
+    finally {
+      if (!succeeded) {
+        const delay = Math.min(90000, 8000 * (2 ** Math.min(attempt - 1, 4)));
+        osmAttempts.set(key, { attempt, retryAt: Date.now() + delay });
+      }
+      osmActive--;
+    }
   })();
 }
 function applyOSM(cx, cz, data) {
-  let added = 0;
+  const affected = new Set();
   for (const el of data.elements) {
     if (!el.geometry || el.geometry.length < 2) continue;
     const t = el.tags || {};
@@ -1213,9 +1300,7 @@ function applyOSM(cx, cz, data) {
       const pts = el.geometry.map(p => [p.lat, p.lon]);
       const w = parseFloat(t.width) || (t.highway === 'primary' ? 14 : t.highway === 'secondary' ? 11 : 7);
       const r = { p: pts, w, z: t['name:zh-Hant'] || t['name:zh'] || t.name || '街道', n: t.name || 'Street' };
-      const before = roadSegs.length;
-      indexRoad(r, true);
-      added += hkIndex.size;
+      indexRoad(r, true, affected);
     } else if (t.building) {
       const pts = el.geometry.map(p => [p.lat, p.lon]);
       const lv = parseFloat(t['building:levels']) || 2;
@@ -1223,6 +1308,7 @@ function applyOSM(cx, cz, data) {
       const c = pts.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);
       const w = proj.toWorld(c[0] / pts.length, c[1] / pts.length);
       const key = chunkKey(Math.floor(w.x / CHUNK), Math.floor(w.z / CHUNK));
+      affected.add(key);
       let ch = hkIndex.get(key);
       if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
       ch.buildings.push(b);
@@ -1230,22 +1316,23 @@ function applyOSM(cx, cz, data) {
       const pts = el.geometry.map(p => [p.lat, p.lon]);
       const w = proj.toWorld(pts[0][0], pts[0][1]);
       const key = chunkKey(Math.floor(w.x / CHUNK), Math.floor(w.z / CHUNK));
+      affected.add(key);
       let ch = hkIndex.get(key);
       if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
       ch.water.push({ p: pts });
     }
   }
-  if (added || data.elements.length) {
-    // 重建受影響分塊（含鄰居）
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-      const key = chunkKey(cx + dx, cz + dz);
+  if (data.elements.length) {
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) affected.add(chunkKey(cx + dx, cz + dz));
+    for (const key of affected) {
       const ch = chunks.get(key);
       if (ch) disposeChunk(ch);
     }
     if (playerCar) {
       const pcx = Math.floor(playerCar.pos.x / CHUNK), pcz = Math.floor(playerCar.pos.z / CHUNK);
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-        if (Math.abs(pcx + dx - cx) <= 1 && Math.abs(pcz + dz - cz) <= 1) ensureChunk(pcx + dx, pcz + dz);
+      for (const key of affected) {
+        const [tx, tz] = key.split(',').map(Number);
+        if (Math.abs(tx - pcx) <= 2 && Math.abs(tz - pcz) <= 2) ensureChunk(tx, tz);
       }
     }
   }
@@ -1799,35 +1886,36 @@ function buildCarModel(id) {
 // 別墅
 // ---------------------------------------------------------------------------
 let villaGroup = null;
-function findNearestRoadPoint(x, z) {
+function findDrivewayExit() {
   let best = null, bd = 1e9;
   for (const r of HK_SAIKUNG.roads) {
+    if (r.n !== '普通道') continue;
     for (const [la, lo] of r.p) {
       const w = proj.toWorld(la, lo);
-      const d = Math.hypot(w.x - x, w.z - z);
-      if (d < bd && d > 60) { bd = d; best = w; }
+      const d = Math.hypot(w.x, w.z);
+      if (d >= 76 && d <= 112 && d < bd) { bd = d; best = w; }
     }
   }
-  return best || { x: 260, z: 40 };
+  // 保底點位在內建普通道上，無需等待即時 OSM。
+  return best || { x: 45, z: -66 };
 }
 function buildDriveway() {
   drivewayReady = false; drivewaySamples = [];
-  const target = findNearestRoadPoint(0, 0);
-  const midX = target.x * 0.45;
+  const target = findDrivewayExit();
   const pts = [
-    new THREE.Vector3(0, 0, 40), new THREE.Vector3(0, 0, 90),
-    new THREE.Vector3(midX * 0.4, 0, 120), new THREE.Vector3(midX, 0, target.z + 30),
+    new THREE.Vector3(0, 0, 52), new THREE.Vector3(0, 0, 38), new THREE.Vector3(0, 0, 18),
+    new THREE.Vector3(1, 0, 0), new THREE.Vector3(14, 0, -11),
+    new THREE.Vector3(24, 0, -22), new THREE.Vector3(32, 0, -34),
+    new THREE.Vector3(36, 0, -44),
     new THREE.Vector3(target.x, 0, target.z)
   ];
   const curve = new THREE.CatmullRomCurve3(pts);
   const N = 110;
   const raw = [];
-  const endH = Math.max(4, terrainHeight(target.x, target.z));
-  const maxD = Math.max(180, Math.hypot(target.x, target.z));
   for (let i = 0; i <= N; i++) {
     const p = curve.getPoint(i / N);
-    const d0 = Math.hypot(p.x, p.z);
-    const y = d0 < 100 ? 26 : lerp(26, endH, smoothstep(100, maxD, d0));
+    // 直接採用原生地形高度，避免車道下切至地表網格以下；路線整體由別墅坡地降至市區道路。
+    const y = terrainHeight(p.x, p.z);
     raw.push({ x: p.x, z: p.z, y, w: 4.2 });
   }
   drivewaySamples = raw;
@@ -1842,8 +1930,10 @@ function buildDriveway() {
     const len = Math.hypot(dx, dz) || 1;
     const nx = -dz / len, nz = dx / len;
     const p4 = [
-      [a.x + nx * hw, a.y + 0.05, a.z + nz * hw], [a.x - nx * hw, a.y + 0.05, a.z - nz * hw],
-      [b.x - nx * hw, b.y + 0.05, b.z - nz * hw], [b.x + nx * hw, b.y + 0.05, b.z + nz * hw]
+      [a.x + nx * hw, terrainHeight(a.x + nx * hw, a.z + nz * hw) + 0.055, a.z + nz * hw],
+      [a.x - nx * hw, terrainHeight(a.x - nx * hw, a.z - nz * hw) + 0.055, a.z - nz * hw],
+      [b.x - nx * hw, terrainHeight(b.x - nx * hw, b.z - nz * hw) + 0.055, b.z - nz * hw],
+      [b.x + nx * hw, terrainHeight(b.x + nx * hw, b.z + nz * hw) + 0.055, b.z + nz * hw]
     ];
     for (const p of p4) { pos.push(...p); uv.push(p[0] * 0.1, p[2] * 0.1); }
     idx.push(vi, vi + 2, vi + 1, vi, vi + 3, vi + 2); vi += 4;
@@ -1863,12 +1953,13 @@ function buildDriveway() {
       const b = raw[Math.min(N, i + 1)], pv = raw[Math.max(0, i - 1)];
       const dx = b.x - pv.x, dz = b.z - pv.z, len = Math.hypot(dx, dz) || 1;
       const nx = -dz / len, nz = dx / len;
-      lpos.push(a.x + nx * off, a.y + 0.075, a.z + nz * off);
-      lpos.push(a.x + nx * (off + 0.10), a.y + 0.075, a.z + nz * (off + 0.10));
+      const x1 = a.x + nx * off, z1 = a.z + nz * off, x2 = a.x + nx * (off + 0.10), z2 = a.z + nz * (off + 0.10);
+      lpos.push(x1, terrainHeight(x1, z1) + 0.085, z1);
+      lpos.push(x2, terrainHeight(x2, z2) + 0.085, z2);
     }
     for (let i = 0; i < N; i++) {
       const k = i * 2;
-      lidx.push(lvi + k, lvi + k + 2, lvi + k + 1, lvi + k + 1, lvi + k + 2, lvi + k + 3);
+      lidx.push(lvi + k, lvi + k + 1, lvi + k + 2, lvi + k + 1, lvi + k + 3, lvi + k + 2);
     }
     lvi += (N + 1) * 2;
   }
@@ -1883,12 +1974,14 @@ function buildDriveway() {
       const a = raw[i], b = raw[Math.min(N, i + 1)], pv = raw[Math.max(0, i - 1)];
       const dx = b.x - pv.x, dz = b.z - pv.z, len = Math.hypot(dx, dz) || 1;
       const nx = -dz / len, nz = dx / len;
-      epos.push(a.x + nx * (off - 0.09), a.y + 0.075, a.z + nz * (off - 0.09));
-      epos.push(a.x + nx * (off + 0.09), a.y + 0.075, a.z + nz * (off + 0.09));
+      const x1 = a.x + nx * (off - 0.09), z1 = a.z + nz * (off - 0.09);
+      const x2 = a.x + nx * (off + 0.09), z2 = a.z + nz * (off + 0.09);
+      epos.push(x1, terrainHeight(x1, z1) + 0.09, z1);
+      epos.push(x2, terrainHeight(x2, z2) + 0.09, z2);
     }
     for (let i = 0; i < N; i++) {
       const k = i * 2;
-      eidx.push(evi + k, evi + k + 2, evi + k + 1, evi + k + 1, evi + k + 2, evi + k + 3);
+      eidx.push(evi + k, evi + k + 1, evi + k + 2, evi + k + 1, evi + k + 3, evi + k + 2);
     }
     evi += (N + 1) * 2;
   }
@@ -1923,7 +2016,8 @@ function buildDriveway() {
     rail.rotation.y = Math.atan2(dx, dz);
     grp.add(rail);
   }
-  villaSpawn = { x: raw[14].x, y: raw[14].y + 0.10, z: raw[14].z, yaw: Math.PI };
+  // 車輛在牌樓內側，車頭朝 -Z，可直線通過入口駛上外接道路。
+  villaSpawn = { x: 0, y: terrainHeight(0, 45) + 0.10, z: 45, yaw: Math.PI };
   return grp;
 }
 function addBox(parent, w, h, d, mat, x, y, z, shadow = true) {
@@ -2096,11 +2190,12 @@ function buildVilla() {
     const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1;
     const nx = -dz / len, nz = dx / len;
     const hx2 = a.x + nx * 6.6 * side, hz2 = a.z + nz * 6.6 * side;
-    const hedge = addBox(g, 1.3, 1.0, 3.0, hedgeMat, hx2, base + 0.5, hz2);
+    const hedgeY = terrainHeight(hx2, hz2);
+    const hedge = addBox(g, 1.3, 1.0, 3.0, hedgeMat, hx2, hedgeY + 0.5, hz2);
     hedge.rotation.y = Math.atan2(dx, dz);
     for (let k = 0; k < 3; k++) {
       const fl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), flowerMats[(i + k) % 2]);
-      fl.position.set(hx2 + (k - 1) * 0.38, base + 1.06, hz2 + (k % 2 ? 0.2 : -0.2)); g.add(fl);
+      fl.position.set(hx2 + (k - 1) * 0.38, hedgeY + 1.06, hz2 + (k % 2 ? 0.2 : -0.2)); g.add(fl);
     }
   }
   const lawnMat = new THREE.MeshStandardMaterial({ color: 0x4f8a3a, roughness: 0.95 });
@@ -2395,7 +2490,8 @@ function spawnPlayerCar(id, x, z, yaw) {
   };
   G.carId = id;
   if (!staticColliders.some(c => c.id === 'villa')) {
-    staticColliders.push({ id: 'villa', x: -18, z: 4, r: 20 });
+    // 縮小別墅碰撞半徑，讓朝 -Z 的私家車道不會被虛擬碰撞圓封住。
+    staticColliders.push({ id: 'villa', x: -18, z: 4, r: 15 });
     staticColliders.push({ id: 'pool', x: 24, z: 20, r: 14 });
     staticColliders.push({ id: 'heli', x: -42, z: -26, r: 9 });
   }

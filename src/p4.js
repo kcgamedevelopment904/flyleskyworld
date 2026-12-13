@@ -77,7 +77,8 @@ function spawnPlayerCar(id, x, z, yaw) {
   };
   G.carId = id;
   if (!staticColliders.some(c => c.id === 'villa')) {
-    staticColliders.push({ id: 'villa', x: -18, z: 4, r: 20 });
+    // 縮小別墅碰撞半徑，讓朝 -Z 的私家車道不會被虛擬碰撞圓封住。
+    staticColliders.push({ id: 'villa', x: -18, z: 4, r: 15 });
     staticColliders.push({ id: 'pool', x: 24, z: 20, r: 14 });
     staticColliders.push({ id: 'heli', x: -42, z: -26, r: 9 });
   }

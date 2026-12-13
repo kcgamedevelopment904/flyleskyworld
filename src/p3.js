@@ -313,35 +313,36 @@ function buildCarModel(id) {
 // 別墅
 // ---------------------------------------------------------------------------
 let villaGroup = null;
-function findNearestRoadPoint(x, z) {
+function findDrivewayExit() {
   let best = null, bd = 1e9;
   for (const r of HK_SAIKUNG.roads) {
+    if (r.n !== '普通道') continue;
     for (const [la, lo] of r.p) {
       const w = proj.toWorld(la, lo);
-      const d = Math.hypot(w.x - x, w.z - z);
-      if (d < bd && d > 60) { bd = d; best = w; }
+      const d = Math.hypot(w.x, w.z);
+      if (d >= 76 && d <= 112 && d < bd) { bd = d; best = w; }
     }
   }
-  return best || { x: 260, z: 40 };
+  // 保底點位在內建普通道上，無需等待即時 OSM。
+  return best || { x: 45, z: -66 };
 }
 function buildDriveway() {
   drivewayReady = false; drivewaySamples = [];
-  const target = findNearestRoadPoint(0, 0);
-  const midX = target.x * 0.45;
+  const target = findDrivewayExit();
   const pts = [
-    new THREE.Vector3(0, 0, 40), new THREE.Vector3(0, 0, 90),
-    new THREE.Vector3(midX * 0.4, 0, 120), new THREE.Vector3(midX, 0, target.z + 30),
+    new THREE.Vector3(0, 0, 52), new THREE.Vector3(0, 0, 38), new THREE.Vector3(0, 0, 18),
+    new THREE.Vector3(1, 0, 0), new THREE.Vector3(14, 0, -11),
+    new THREE.Vector3(24, 0, -22), new THREE.Vector3(32, 0, -34),
+    new THREE.Vector3(36, 0, -44),
     new THREE.Vector3(target.x, 0, target.z)
   ];
   const curve = new THREE.CatmullRomCurve3(pts);
   const N = 110;
   const raw = [];
-  const endH = Math.max(4, terrainHeight(target.x, target.z));
-  const maxD = Math.max(180, Math.hypot(target.x, target.z));
   for (let i = 0; i <= N; i++) {
     const p = curve.getPoint(i / N);
-    const d0 = Math.hypot(p.x, p.z);
-    const y = d0 < 100 ? 26 : lerp(26, endH, smoothstep(100, maxD, d0));
+    // 直接採用原生地形高度，避免車道下切至地表網格以下；路線整體由別墅坡地降至市區道路。
+    const y = terrainHeight(p.x, p.z);
     raw.push({ x: p.x, z: p.z, y, w: 4.2 });
   }
   drivewaySamples = raw;
@@ -356,8 +357,10 @@ function buildDriveway() {
     const len = Math.hypot(dx, dz) || 1;
     const nx = -dz / len, nz = dx / len;
     const p4 = [
-      [a.x + nx * hw, a.y + 0.05, a.z + nz * hw], [a.x - nx * hw, a.y + 0.05, a.z - nz * hw],
-      [b.x - nx * hw, b.y + 0.05, b.z - nz * hw], [b.x + nx * hw, b.y + 0.05, b.z + nz * hw]
+      [a.x + nx * hw, terrainHeight(a.x + nx * hw, a.z + nz * hw) + 0.055, a.z + nz * hw],
+      [a.x - nx * hw, terrainHeight(a.x - nx * hw, a.z - nz * hw) + 0.055, a.z - nz * hw],
+      [b.x - nx * hw, terrainHeight(b.x - nx * hw, b.z - nz * hw) + 0.055, b.z - nz * hw],
+      [b.x + nx * hw, terrainHeight(b.x + nx * hw, b.z + nz * hw) + 0.055, b.z + nz * hw]
     ];
     for (const p of p4) { pos.push(...p); uv.push(p[0] * 0.1, p[2] * 0.1); }
     idx.push(vi, vi + 2, vi + 1, vi, vi + 3, vi + 2); vi += 4;
@@ -377,12 +380,13 @@ function buildDriveway() {
       const b = raw[Math.min(N, i + 1)], pv = raw[Math.max(0, i - 1)];
       const dx = b.x - pv.x, dz = b.z - pv.z, len = Math.hypot(dx, dz) || 1;
       const nx = -dz / len, nz = dx / len;
-      lpos.push(a.x + nx * off, a.y + 0.075, a.z + nz * off);
-      lpos.push(a.x + nx * (off + 0.10), a.y + 0.075, a.z + nz * (off + 0.10));
+      const x1 = a.x + nx * off, z1 = a.z + nz * off, x2 = a.x + nx * (off + 0.10), z2 = a.z + nz * (off + 0.10);
+      lpos.push(x1, terrainHeight(x1, z1) + 0.085, z1);
+      lpos.push(x2, terrainHeight(x2, z2) + 0.085, z2);
     }
     for (let i = 0; i < N; i++) {
       const k = i * 2;
-      lidx.push(lvi + k, lvi + k + 2, lvi + k + 1, lvi + k + 1, lvi + k + 2, lvi + k + 3);
+      lidx.push(lvi + k, lvi + k + 1, lvi + k + 2, lvi + k + 1, lvi + k + 3, lvi + k + 2);
     }
     lvi += (N + 1) * 2;
   }
@@ -397,12 +401,14 @@ function buildDriveway() {
       const a = raw[i], b = raw[Math.min(N, i + 1)], pv = raw[Math.max(0, i - 1)];
       const dx = b.x - pv.x, dz = b.z - pv.z, len = Math.hypot(dx, dz) || 1;
       const nx = -dz / len, nz = dx / len;
-      epos.push(a.x + nx * (off - 0.09), a.y + 0.075, a.z + nz * (off - 0.09));
-      epos.push(a.x + nx * (off + 0.09), a.y + 0.075, a.z + nz * (off + 0.09));
+      const x1 = a.x + nx * (off - 0.09), z1 = a.z + nz * (off - 0.09);
+      const x2 = a.x + nx * (off + 0.09), z2 = a.z + nz * (off + 0.09);
+      epos.push(x1, terrainHeight(x1, z1) + 0.09, z1);
+      epos.push(x2, terrainHeight(x2, z2) + 0.09, z2);
     }
     for (let i = 0; i < N; i++) {
       const k = i * 2;
-      eidx.push(evi + k, evi + k + 2, evi + k + 1, evi + k + 1, evi + k + 2, evi + k + 3);
+      eidx.push(evi + k, evi + k + 1, evi + k + 2, evi + k + 1, evi + k + 3, evi + k + 2);
     }
     evi += (N + 1) * 2;
   }
@@ -437,7 +443,8 @@ function buildDriveway() {
     rail.rotation.y = Math.atan2(dx, dz);
     grp.add(rail);
   }
-  villaSpawn = { x: raw[14].x, y: raw[14].y + 0.10, z: raw[14].z, yaw: Math.PI };
+  // 車輛在牌樓內側，車頭朝 -Z，可直線通過入口駛上外接道路。
+  villaSpawn = { x: 0, y: terrainHeight(0, 45) + 0.10, z: 45, yaw: Math.PI };
   return grp;
 }
 function addBox(parent, w, h, d, mat, x, y, z, shadow = true) {
@@ -610,11 +617,12 @@ function buildVilla() {
     const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1;
     const nx = -dz / len, nz = dx / len;
     const hx2 = a.x + nx * 6.6 * side, hz2 = a.z + nz * 6.6 * side;
-    const hedge = addBox(g, 1.3, 1.0, 3.0, hedgeMat, hx2, base + 0.5, hz2);
+    const hedgeY = terrainHeight(hx2, hz2);
+    const hedge = addBox(g, 1.3, 1.0, 3.0, hedgeMat, hx2, hedgeY + 0.5, hz2);
     hedge.rotation.y = Math.atan2(dx, dz);
     for (let k = 0; k < 3; k++) {
       const fl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), flowerMats[(i + k) % 2]);
-      fl.position.set(hx2 + (k - 1) * 0.38, base + 1.06, hz2 + (k % 2 ? 0.2 : -0.2)); g.add(fl);
+      fl.position.set(hx2 + (k - 1) * 0.38, hedgeY + 1.06, hz2 + (k % 2 ? 0.2 : -0.2)); g.add(fl);
     }
   }
   const lawnMat = new THREE.MeshStandardMaterial({ color: 0x4f8a3a, roughness: 0.95 });
