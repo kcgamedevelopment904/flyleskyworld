@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#08080a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="FLYLE：巨星特首 — 全球巨星 × 香港行政長官 × 李嘉誠孫仔，GTA 次世代 1:1 真實世界開放世界駕駛模擬。">
+<title>FLYLE：巨星特首</title>
+<style>
+:root{
+  --gold:#e8c26a; --gold2:#b8872f; --gold3:#fff3cf; --ink:#08080a; --panel:rgba(10,10,13,.78);
+  --line:rgba(232,194,106,.35); --red:#e5484d; --green:#54d18c; --blue:#59a7ff;
+  --font:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",sans-serif;
+  --serif:"Noto Serif TC","Songti TC","Times New Roman",serif;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#050506;font-family:var(--font);color:#fff;
+  touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+#game-root{position:fixed;inset:0;overflow:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
+.hidden{display:none!important}
+button{font-family:var(--font);cursor:pointer;border:none;background:none;color:inherit}
+
+/* ===== 電影暗角與色調 ===== */
+#vignette{position:absolute;inset:0;pointer-events:none;z-index:3;
+  background:radial-gradient(ellipse at center,transparent 52%,rgba(0,0,0,.42) 100%)}
+#letterbox{position:absolute;inset:0;pointer-events:none;z-index:4}
+#letterbox:before,#letterbox:after{content:"";position:absolute;left:0;right:0;height:0;background:#000;transition:height .8s ease}
+#letterbox:before{top:0}#letterbox:after{bottom:0}
+body.cinema #letterbox:before,body.cinema #letterbox:after{height:7vh}
+
+/* ===== 載入畫面 ===== */
+#loading{position:absolute;inset:0;z-index:100;background:
+  radial-gradient(1200px 700px at 70% 20%,rgba(232,194,106,.12),transparent 60%),
+  radial-gradient(900px 600px at 20% 90%,rgba(80,120,255,.10),transparent 60%),
+  linear-gradient(160deg,#08080b 0%,#101015 55%,#0a0a0d 100%);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .9s ease}
+#loading.fade{opacity:0;pointer-events:none}
+.load-crest{font-family:var(--serif);font-size:clamp(54px,9vw,110px);letter-spacing:.12em;line-height:1;
+  background:linear-gradient(180deg,#fff7dd 0%,#e8c26a 45%,#a97822 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 28px rgba(232,194,106,.35))}
+.load-sub{margin-top:14px;font-size:clamp(15px,2vw,22px);letter-spacing:.55em;color:var(--gold);text-indent:.55em}
+.load-tag{margin-top:26px;font-size:12px;letter-spacing:.2em;color:rgba(255,255,255,.45);text-align:center;line-height:2}
+.load-bar-wrap{margin-top:38px;width:min(460px,72vw)}
+.load-bar{height:2px;background:rgba(255,255,255,.12);overflow:hidden;border-radius:2px}
+.load-bar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--gold2),var(--gold3));transition:width .35s ease;box-shadow:0 0 14px var(--gold)}
+.load-status{margin-top:10px;display:flex;justify-content:space-between;font-size:10.5px;color:rgba(255,255,255,.5);letter-spacing:.1em}
+#start-btn{margin-top:34px;padding:15px 46px;border:1px solid var(--line);border-radius:2px;letter-spacing:.4em;text-indent:.4em;
+  font-size:13px;color:var(--gold3);background:linear-gradient(180deg,rgba(232,194,106,.14),rgba(232,194,106,.03));
+  box-shadow:0 0 40px rgba(232,194,106,.12),inset 0 0 20px rgba(232,194,106,.05);transition:.3s}
+#start-btn:hover{background:linear-gradient(180deg,rgba(232,194,106,.26),rgba(232,194,106,.08));box-shadow:0 0 60px rgba(232,194,106,.25)}
+.load-note{margin-top:18px;font-size:10px;color:rgba(255,255,255,.32);letter-spacing:.06em;text-align:center;line-height:1.9}
+
+/* ===== 開場字幕 ===== */
+#intro{position:absolute;inset:0;z-index:55;display:flex;align-items:center;justify-content:center;flex-direction:column;pointer-events:none;
+  background:linear-gradient(180deg,rgba(0,0,0,.72),rgba(0,0,0,.25) 45%,rgba(0,0,0,.72));opacity:0;transition:opacity 1.2s ease}
+#intro.show{opacity:1}
+#intro .i1{font-family:var(--serif);font-size:clamp(44px,7vw,86px);letter-spacing:.22em;color:#fff8e3;text-shadow:0 0 40px rgba(232,194,106,.4)}
+#intro .i2{margin-top:10px;font-size:clamp(13px,1.6vw,18px);letter-spacing:.5em;color:var(--gold);text-indent:.5em}
+#intro .i3{margin-top:26px;font-size:12px;letter-spacing:.22em;color:rgba(255,255,255,.6);line-height:2.1;text-align:center}
+
+/* ===== HUD ===== */
+#hud{position:absolute;inset:0;z-index:10;pointer-events:none}
+#brand{position:absolute;top:max(18px,env(safe-area-inset-top));left:26px;display:flex;align-items:baseline;gap:12px;
+  font-family:var(--serif);text-shadow:0 2px 18px rgba(0,0,0,.7)}
+#brand b{font-size:28px;letter-spacing:.2em;font-weight:600;background:linear-gradient(180deg,#fff8e0,#e8c26a 60%,#b8872f);-webkit-background-clip:text;background-clip:text;color:transparent}
+#brand span{font-size:11px;letter-spacing:.42em;color:rgba(255,255,255,.72)}
+#brand em{font-style:normal;display:block;font-family:var(--font);font-size:8.5px;letter-spacing:.28em;color:rgba(232,194,106,.7);margin-top:2px}
+#top-right{position:absolute;top:max(18px,env(safe-area-inset-top));right:24px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.money-line{font-family:var(--serif);font-size:21px;letter-spacing:.06em;color:#fff8e3;text-shadow:0 2px 14px rgba(0,0,0,.8)}
+.money-line small{font-size:10px;color:var(--gold);letter-spacing:.2em;margin-right:8px;font-family:var(--font)}
+.stat-row{display:flex;gap:14px;font-size:9.5px;letter-spacing:.12em;color:rgba(255,255,255,.62)}
+.stat-row b{color:var(--gold3);font-weight:600}
+.stat-row i{display:inline-block;width:38px;height:3px;background:rgba(255,255,255,.15);margin-left:5px;vertical-align:middle;border-radius:2px;overflow:hidden}
+.stat-row i u{display:block;height:100%;background:linear-gradient(90deg,var(--gold2),var(--gold));text-decoration:none}
+#weather-chip{position:absolute;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:7px 16px;border:1px solid rgba(255,255,255,.12);
+  background:rgba(8,8,10,.5);backdrop-filter:blur(8px);border-radius:20px;font-size:10.5px;letter-spacing:.16em;color:rgba(255,255,255,.8)}
+#location{position:absolute;left:50%;top:calc(72px + env(safe-area-inset-top));transform:translateX(-50%);text-align:center;transition:.4s;text-shadow:0 2px 8px rgba(0,0,0,.9),0 0 2px #000;background:rgba(0,0,0,.32);padding:6px 16px;border-bottom:1px solid rgba(232,194,106,.65);border-radius:0 0 4px 4px;white-space:nowrap}
+#street-name{font-size:22px;letter-spacing:.16em;font-weight:600;text-shadow:0 2px 16px rgba(0,0,0,.9)}
+#street-name small{display:block;font-size:10px;letter-spacing:.3em;color:var(--gold);margin-top:3px;font-weight:400}
+#gps-line{margin-top:6px;font-size:9.5px;letter-spacing:.14em;color:rgba(255,255,255,.5);font-variant-numeric:tabular-nums}
+
+/* 小地圖 */
+#minimap-wrap{position:absolute;left:22px;bottom:calc(22px + env(safe-area-inset-bottom));width:210px;height:210px;border-radius:50%;overflow:hidden;
+  border:1px solid rgba(232,194,106,.28);box-shadow:0 10px 40px rgba(0,0,0,.5),inset 0 0 40px rgba(0,0,0,.5);background:#0c0f10}
+#minimap{width:100%;height:100%;display:block}
+#map-north{position:absolute;top:8px;left:50%;transform:translateX(-50%);font-size:9px;color:var(--gold);letter-spacing:.1em;text-shadow:0 0 8px #000}
+#map-scale{position:absolute;bottom:10px;right:12px;font-size:8px;color:rgba(255,255,255,.6)}
+#airport-arrow{position:absolute;top:50%;left:50%;width:0;height:0;pointer-events:none}
+
+/* 速度錶 */
+#speedo{position:absolute;right:26px;bottom:calc(24px + env(safe-area-inset-bottom));text-align:right}
+#speed-num{font-family:var(--serif);font-size:64px;line-height:.9;font-weight:600;letter-spacing:.02em;text-shadow:0 4px 30px rgba(0,0,0,.7);font-variant-numeric:tabular-nums}
+#speed-unit{font-size:9px;letter-spacing:.4em;color:var(--gold);margin-top:4px}
+#gear-line{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:8px}
+#gear{width:30px;height:30px;border:1px solid rgba(232,194,106,.5);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--gold3)}
+#rpm{width:150px;height:4px;background:rgba(255,255,255,.14);border-radius:3px;overflow:hidden}
+#rpm i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#54d18c,#e8c26a 60%,#e5484d);transition:width .08s linear}
+
+/* 手機按鈕 */
+#phone-btn{position:absolute;right:22px;top:50%;transform:translateY(-50%);width:56px;height:56px;border-radius:18px;pointer-events:auto;
+  background:linear-gradient(150deg,#f6dd9c,#c8952f 55%,#8a5f16);border:1px solid rgba(255,244,205,.65);
+  box-shadow:0 0 0 3px rgba(0,0,0,.35),0 8px 30px rgba(232,194,106,.35);display:flex;align-items:center;justify-content:center;font-size:25px;
+  transition:transform .2s ease}
+#phone-btn:hover{transform:translateY(-50%) scale(1.06)}
+#phone-btn:after{content:"P";position:absolute;right:-7px;bottom:-7px;width:18px;height:18px;border-radius:50%;background:#111;border:1px solid var(--gold);
+  color:var(--gold);font-size:9px;display:flex;align-items:center;justify-content:center}
+body.touch #phone-btn:after{content:"📱";font-size:8px}
+
+/* 機場提示 */
+#airport-hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(232px + env(safe-area-inset-bottom));padding:12px 22px;border-radius:3px;
+  background:linear-gradient(180deg,rgba(20,16,6,.92),rgba(10,8,3,.92));border:1px solid rgba(232,194,106,.5);box-shadow:0 0 40px rgba(232,194,106,.25);
+  display:flex;align-items:center;gap:16px;pointer-events:auto;cursor:pointer}
+#airport-hint .ah-t{font-size:12px;letter-spacing:.14em;color:var(--gold3)}
+#airport-hint .ah-s{font-size:9px;color:rgba(255,255,255,.5);letter-spacing:.1em;margin-top:3px}
+#airport-hint .ah-btn{padding:8px 14px;background:linear-gradient(180deg,#f0d488,#c8952f);color:#1a1206;font-size:11px;font-weight:700;letter-spacing:.08em;border-radius:2px;white-space:nowrap}
+#airport-hint.pulse{animation:hintPulse 2s ease infinite}
+@keyframes hintPulse{0%,100%{box-shadow:0 0 20px rgba(232,194,106,.2)}50%{box-shadow:0 0 50px rgba(232,194,106,.5)}}
+#airport-dist{position:absolute;right:26px;bottom:calc(150px + env(safe-area-inset-bottom));font-size:10px;letter-spacing:.12em;color:rgba(255,255,255,.55);text-align:right}
+#airport-dist b{color:var(--gold3)}
+
+/* 通知 */
+#toast-stack{position:absolute;top:calc(190px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;align-items:center;width:min(520px,86vw)}
+.toast{width:100%;padding:12px 18px;background:linear-gradient(180deg,rgba(18,16,10,.94),rgba(8,8,10,.94));border-left:2px solid var(--gold);
+  border-radius:2px;font-size:11.5px;letter-spacing:.06em;line-height:1.6;box-shadow:0 10px 40px rgba(0,0,0,.5);animation:toastIn .35s ease;transition:opacity .5s}
+.toast b{color:var(--gold3)}
+@keyframes toastIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.toast.warn{border-left-color:var(--red)}
+.toast.good{border-left-color:var(--green)}
+
+/* 字幕 */
+#subtitle{position:absolute;left:24px;bottom:calc(230px + env(safe-area-inset-bottom));font-size:13px;letter-spacing:.12em;text-align:left;max-width:360px;
+  color:#fff;text-shadow:0 2px 12px #000;padding:8px 18px;background:rgba(0,0,0,.45);border-radius:2px;opacity:0;transition:.4s;text-align:center}
+#subtitle.show{opacity:1}
+
+/* 特效 */
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:40;transition:opacity .08s}
+#flash.on{opacity:.95;transition:none}
+#strike-flash{position:absolute;inset:0;pointer-events:none;z-index:39;opacity:0;background:radial-gradient(circle at var(--sx,50%) var(--sy,40%),rgba(255,244,205,.95),rgba(255,190,80,.35) 22%,transparent 55%)}
+body.camera-mode #fps,body.camera-mode #brand,body.camera-mode #top-right,body.camera-mode #weather-chip,body.camera-mode #location,body.camera-mode #minimap-wrap,body.camera-mode #airport-dist,body.camera-mode #speedo,body.camera-mode #phone-btn,body.camera-mode #subtitle,body.camera-mode #touch-controls{opacity:0!important;pointer-events:none!important;transition:opacity .25s}
+#fps{position:absolute;right:10px;top:10px;font-size:9px;color:rgba(255,255,255,.4);z-index:50;font-variant-numeric:tabular-nums}
+#photo-hint{position:absolute;left:50%;top:14%;transform:translateX(-50%);font-size:11px;letter-spacing:.2em;color:var(--gold3);opacity:0;transition:.3s;text-shadow:0 0 20px #000}
+#photo-hint.show{opacity:1}
+
+/* ===== 觸控駕駛 ===== */
+#touch-controls{position:absolute;inset:0;z-index:12;pointer-events:none}
+#joy{position:absolute;left:24px;bottom:calc(26px + env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.05),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.16);pointer-events:auto;
+  box-shadow:inset 0 0 30px rgba(0,0,0,.35);touch-action:none}
+#joy:after{content:"轉向";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:9px;letter-spacing:.3em;color:rgba(255,255,255,.28)}
+#joy-knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,rgba(255,248,220,.9),rgba(200,149,47,.75));border:1px solid rgba(255,255,255,.4);
+  box-shadow:0 4px 18px rgba(0,0,0,.5);transition:transform .06s}
+#pedals{position:absolute;right:22px;bottom:calc(24px + env(safe-area-inset-bottom));width:230px;height:196px;pointer-events:none}
+.pedal{position:absolute;pointer-events:auto;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  border:1px solid rgba(255,255,255,.22);background:rgba(10,10,12,.52);backdrop-filter:blur(4px);font-size:9px;letter-spacing:.08em;color:rgba(255,255,255,.75);
+  touch-action:none;transition:transform .08s,background .08s}
+.pedal b{font-size:20px;font-weight:400;line-height:1.1}
+.pedal.on{background:rgba(232,194,106,.3);border-color:var(--gold);transform:scale(.95)}
+#pedal-gas{right:0;bottom:0;width:92px;height:92px}
+#pedal-brake{right:96px;bottom:8px;width:78px;height:78px}
+#pedal-turbo{right:10px;bottom:100px;width:66px;height:66px;border-color:rgba(89,167,255,.5)}
+#pedal-hand{right:82px;bottom:96px;width:60px;height:60px;border-color:rgba(229,72,77,.5)}
+#pedal-horn{right:150px;bottom:96px;width:52px;height:52px}
+#pedal-cam{right:154px;bottom:18px;width:52px;height:52px}
+body:not(.touch) #touch-controls{display:none}
+
+/* ===== 黃金手機 ===== */
+#phone{position:absolute;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .3s}
+#phone.open{opacity:1;pointer-events:auto}
+.phone-shell{width:min(382px,94vw);height:min(790px,94vh);border-radius:46px;padding:9px;position:relative;
+  background:linear-gradient(145deg,#f9e7b6 0%,#d4a64a 18%,#8a5f16 42%,#e8c26a 60%,#a97822 82%,#f6dd9c 100%);
+  box-shadow:0 40px 120px rgba(0,0,0,.7),0 0 80px rgba(232,194,106,.18);transform:translateY(14px) scale(.98);transition:transform .35s cubic-bezier(.2,.9,.2,1)}
+#phone.open .phone-shell{transform:none}
+.phone-shell:before{content:"";position:absolute;inset:9px;border-radius:38px;background:#050506;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.phone-screen{position:absolute;inset:9px;border-radius:38px;overflow:hidden;background:#0b0b10;display:flex;flex-direction:column}
+.phone-notch{position:absolute;top:8px;left:50%;transform:translateX(-50%);width:112px;height:24px;border-radius:14px;background:#000;z-index:20;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.phone-status{height:42px;flex:0 0 42px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:10px;color:rgba(255,255,255,.85);position:relative;z-index:21}
+.phone-status .ps-r{display:flex;gap:5px;align-items:center;font-size:9px}
+.phone-body{flex:1;position:relative;overflow:hidden}
+
+/* 手機主畫面 */
+#phone-home{position:absolute;inset:0;display:flex;flex-direction:column;padding:12px 18px 18px;transition:transform .35s cubic-bezier(.2,.9,.2,1);background:
+  radial-gradient(420px 300px at 80% 0%,rgba(232,194,106,.16),transparent 60%),
+  radial-gradient(300px 260px at 10% 30%,rgba(70,110,255,.12),transparent 60%),
+  linear-gradient(180deg,#101018 0%,#08080c 55%,#050506 100%)}
+#phone-home.dim{transform:scale(.94);opacity:.35}
+.ph-clock{text-align:center;margin-top:8px}
+.ph-clock .t{font-family:var(--serif);font-size:54px;line-height:1;letter-spacing:.02em;color:#fff8e3;text-shadow:0 0 30px rgba(232,194,106,.2)}
+.ph-clock .d{font-size:10px;letter-spacing:.24em;color:rgba(255,255,255,.5);margin-top:4px}
+.ph-wall{position:absolute;left:0;right:0;bottom:0;height:38%;pointer-events:none;opacity:.5;
+  background:linear-gradient(0deg,#000 10%,transparent 100%),
+  repeating-linear-gradient(90deg,transparent 0 13px,rgba(232,194,106,.10) 13px 14px,transparent 14px 26px);
+  -webkit-mask-image:linear-gradient(0deg,#000 20%,transparent 100%)}
+.ph-apps{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:20px 12px;margin-top:auto;padding-bottom:12px}
+.ph-app{display:flex;flex-direction:column;align-items:center;gap:7px;cursor:pointer}
+.ph-app .ic{width:56px;height:56px;border-radius:15px;display:flex;align-items:center;justify-content:center;font-size:26px;
+  background:linear-gradient(150deg,rgba(255,255,255,.13),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 8px 18px rgba(0,0,0,.35);transition:transform .15s}
+.ph-app:active .ic{transform:scale(.9)}
+.ph-app span{font-size:9px;letter-spacing:.04em;color:rgba(255,255,255,.85);text-align:center;white-space:nowrap}
+.ph-app .ic.gold{background:linear-gradient(150deg,#f6dd9c,#c8952f 60%,#8a5f16);color:#1a1206;border-color:rgba(255,244,205,.6)}
+.ph-app .ic.red{background:linear-gradient(150deg,#ff9a8b,#c0392b 60%,#6d1a12)}
+.ph-app .ic.blue{background:linear-gradient(150deg,#9cd6ff,#2f7fc8 60%,#153a6d)}
+.ph-app .ic.green{background:linear-gradient(150deg,#b6f0c9,#2f9e63 60%,#155c38)}
+.ph-app .ic.purple{background:linear-gradient(150deg,#e0c3ff,#7a4fd1 60%,#3a1f6d)}
+.ph-app .ic.dark{background:linear-gradient(150deg,#565a66,#22242b 60%,#0c0d10)}
+.ph-dock{display:flex;justify-content:center;gap:16px;padding:10px 0 2px;border-top:1px solid rgba(255,255,255,.07);margin-top:8px}
+.ph-dock .ph-app .ic{width:46px;height:46px;font-size:20px;border-radius:13px}
+.ph-homebar{width:120px;height:4px;border-radius:2px;background:rgba(255,255,255,.25);margin:6px auto 0}
+.ph-logo{position:absolute;top:44%;left:50%;transform:translate(-50%,-50%);font-family:var(--serif);font-size:13px;letter-spacing:.5em;color:rgba(232,194,106,.45);text-indent:.5em}
+
+/* 手機 App 畫面 */
+.app-screen{position:absolute;inset:0;display:none;flex-direction:column;background:linear-gradient(180deg,#101016,#08080c 70%)}
+.app-screen.active{display:flex;animation:appIn .28s cubic-bezier(.2,.9,.2,1)}
+@keyframes appIn{from{transform:scale(1.04)}to{transform:none}}
+.app-head{flex:0 0 52px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid rgba(255,255,255,.07);background:rgba(0,0,0,.25)}
+.app-head button{width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.08);font-size:14px;color:#fff;display:flex;align-items:center;justify-content:center}
+.app-head h3{font-size:13px;letter-spacing:.14em;font-weight:500;color:#fff8e3}
+.app-head small{margin-left:auto;font-size:8.5px;letter-spacing:.14em;color:rgba(232,194,106,.8)}
+.app-body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 22px;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:rgba(232,194,106,.3) transparent}
+.app-body::-webkit-scrollbar{width:3px}
+.app-body::-webkit-scrollbar-thumb{background:rgba(232,194,106,.3)}
+.sec-title{font-size:9px;letter-spacing:.28em;color:var(--gold);margin:16px 0 9px;display:flex;align-items:center;gap:8px}
+.sec-title:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(232,194,106,.25),transparent)}
+.card{background:linear-gradient(160deg,rgba(255,255,255,.055),rgba(255,255,255,.015));border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:12px 13px;margin-bottom:8px}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;padding:11px 14px;border-radius:9px;font-size:11px;letter-spacing:.06em;
+  background:linear-gradient(180deg,rgba(232,194,106,.9),rgba(184,135,47,.95));color:#1a1206;font-weight:700;width:100%;transition:.15s}
+.btn:active{transform:scale(.98)}
+.btn.ghost{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#fff;font-weight:400}
+.btn.ghost.on{background:rgba(232,194,106,.16);border-color:var(--gold);color:var(--gold3)}
+.btn.danger{background:linear-gradient(180deg,#e5484d,#9b2b30);color:#fff}
+.btn-row{display:flex;gap:8px}
+.btn-row .btn{flex:1}
+.seg{display:flex;background:rgba(255,255,255,.05);border-radius:10px;padding:3px;gap:3px;margin-bottom:8px}
+.seg button{flex:1;padding:9px 6px;border-radius:8px;font-size:10px;color:rgba(255,255,255,.6);letter-spacing:.04em}
+.seg button.on{background:rgba(232,194,106,.18);color:var(--gold3);box-shadow:inset 0 0 0 1px rgba(232,194,106,.35)}
+.toggle-row{display:flex;align-items:center;justify-content:space-between;padding:11px 2px;border-bottom:1px solid rgba(255,255,255,.06);font-size:11px;color:rgba(255,255,255,.85)}
+.toggle-row small{display:block;font-size:8.5px;color:rgba(255,255,255,.4);margin-top:3px;letter-spacing:.04em}
+.sw{width:42px;height:24px;border-radius:14px;background:rgba(255,255,255,.14);position:relative;transition:.2s;flex:0 0 auto}
+.sw:after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:3px;left:3px;transition:.2s}
+.sw.on{background:rgba(232,194,106,.85)}
+.sw.on:after{left:21px;background:#1a1206}
+.weather-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.weather-grid button{padding:12px 4px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);font-size:9.5px;color:rgba(255,255,255,.8);line-height:1.6}
+.weather-grid button b{display:block;font-size:20px;font-weight:400;margin-bottom:3px}
+.weather-grid button.on{border-color:var(--gold);background:rgba(232,194,106,.14);color:var(--gold3)}
+
+/* 公司 */
+.asset-hero{background:radial-gradient(300px 140px at 90% 0%,rgba(232,194,106,.2),transparent 70%),linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02));
+  border:1px solid rgba(232,194,106,.25);border-radius:14px;padding:16px;margin-bottom:6px}
+.asset-hero .lbl{font-size:8.5px;letter-spacing:.24em;color:rgba(255,255,255,.5)}
+.asset-hero .val{font-family:var(--serif);font-size:27px;color:#fff8e3;margin-top:6px;letter-spacing:.02em}
+.asset-hero .chg{font-size:9px;color:var(--green);margin-top:4px;letter-spacing:.08em}
+.holding{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid rgba(255,255,255,.06)}
+.holding .hv{flex:1}
+.holding b{font-size:11px;font-weight:500;color:#fff}
+.holding small{display:block;font-size:8px;color:rgba(255,255,255,.4);margin-top:2px;letter-spacing:.05em}
+.holding .buy{padding:7px 10px;border-radius:7px;background:rgba(232,194,106,.16);border:1px solid rgba(232,194,106,.4);color:var(--gold3);font-size:9px;white-space:nowrap}
+.car-card{display:flex;gap:12px;align-items:center;padding:11px 10px;border-radius:12px;border:1px solid rgba(255,255,255,.08);margin-bottom:8px;background:linear-gradient(160deg,rgba(255,255,255,.05),rgba(255,255,255,.01))}
+.car-thumb{width:62px;height:38px;border-radius:7px;position:relative;overflow:hidden;flex:0 0 auto;display:flex;align-items:flex-end;justify-content:center}
+.car-thumb i{display:block;width:52px;height:15px;border-radius:8px 8px 3px 3px;position:relative;margin-bottom:8px}
+.car-thumb i:after{content:"";position:absolute;left:8px;top:-7px;width:26px;height:10px;border-radius:7px 7px 0 0;background:inherit;filter:brightness(1.2)}
+.car-info{flex:1}
+.car-info b{font-size:11px;font-weight:500;display:block}
+.car-info small{font-size:8px;color:rgba(255,255,255,.4);letter-spacing:.04em}
+.car-card .btn{padding:8px 10px;font-size:9px;width:auto;white-space:nowrap}
+
+/* 特權 */
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat-box{padding:12px;border-radius:11px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}
+.stat-box small{font-size:8px;letter-spacing:.16em;color:rgba(255,255,255,.45);display:block}
+.stat-box b{font-family:var(--serif);font-size:20px;color:#fff8e3;font-weight:500;display:block;margin-top:4px}
+.stat-box i{display:block;height:3px;background:rgba(255,255,255,.1);border-radius:2px;margin-top:7px;overflow:hidden}
+.stat-box i u{display:block;height:100%;background:linear-gradient(90deg,#b8872f,#f6dd9c)}
+.country-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.country-grid button{padding:9px 4px;border-radius:8px;font-size:9.5px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);color:rgba(255,255,255,.75);line-height:1.4}
+.country-grid button b{display:block;font-size:13px;font-weight:400}
+.country-grid button.on{border-color:var(--red);background:rgba(229,72,77,.16);color:#ffd9d9}
+.op-list .op{display:flex;gap:10px;align-items:center;padding:11px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.08);margin-bottom:6px;font-size:10.5px}
+.op-list .op b{font-size:16px;font-weight:400}
+.op-list .op small{display:block;font-size:8px;color:rgba(255,255,255,.4);margin-top:2px}
+.op-list .op.on{border-color:var(--red);background:rgba(229,72,77,.1)}
+.priv-log{font-size:9px;color:rgba(255,255,255,.5);line-height:1.9;margin-top:8px}
+.priv-log b{color:var(--gold3)}
+
+/* 地圖 */
+.map-canvas-wrap{position:relative;border-radius:12px;overflow:hidden;border:1px solid rgba(232,194,106,.25);height:220px;background:#0a0f14}
+#phone-map-canvas{width:100%;height:100%;display:block;touch-action:none}
+.map-info{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
+.map-info div{padding:9px 10px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06)}
+.map-info small{font-size:7.5px;letter-spacing:.14em;color:rgba(255,255,255,.4);display:block}
+.map-info b{font-size:11px;font-weight:500;color:#fff;display:block;margin-top:3px;letter-spacing:.03em}
+.bus-list{max-height:150px;overflow-y:auto;margin-top:6px}
+.bus-item{display:flex;justify-content:space-between;padding:8px 2px;border-bottom:1px solid rgba(255,255,255,.06);font-size:9.5px}
+.bus-item span{color:rgba(255,255,255,.6)}
+.bus-item b{color:var(--gold3);font-weight:500}
+.route-tag{display:inline-block;padding:2px 5px;border-radius:4px;background:rgba(211,47,47,.25);border:1px solid rgba(229,72,77,.5);color:#ffd9d9;font-size:8px;margin-left:3px}
+
+/* 相簿 */
+.album-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.album-item{aspect-ratio:1;border-radius:6px;overflow:hidden;background:#111;border:1px solid rgba(255,255,255,.08);position:relative}
+.album-item img{width:100%;height:100%;object-fit:cover;display:block}
+.album-empty{text-align:center;padding:40px 10px;color:rgba(255,255,255,.35);font-size:10px;line-height:2}
+.album-viewer{position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.94);display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px}
+.album-viewer.open{display:flex}
+.album-viewer img{max-width:min(92vw,900px);max-height:74vh;border-radius:4px;box-shadow:0 20px 80px rgba(0,0,0,.8)}
+.album-viewer .meta{margin-top:14px;font-size:10px;letter-spacing:.08em;color:rgba(255,255,255,.6);text-align:center;line-height:1.8}
+.album-viewer .acts{display:flex;gap:10px;margin-top:16px}
+.album-viewer .acts button{padding:10px 20px;border-radius:8px;font-size:11px}
+.album-viewer .close{position:absolute;top:20px;right:22px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.1);font-size:16px}
+
+/* 商店 */
+.store-item{display:flex;gap:12px;padding:13px 11px;border-radius:13px;border:1px solid rgba(255,255,255,.08);margin-bottom:9px;background:linear-gradient(160deg,rgba(255,255,255,.05),rgba(255,255,255,.01))}
+.store-icon{width:54px;height:54px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:26px;flex:0 0 auto}
+.store-info{flex:1;min-width:0}
+.store-info b{font-size:11.5px;font-weight:500;display:block}
+.store-info small{display:block;font-size:8.5px;color:rgba(255,255,255,.45);line-height:1.6;margin-top:3px}
+.store-info .dl{margin-top:8px;height:4px;border-radius:2px;background:rgba(255,255,255,.1);overflow:hidden;display:none}
+.store-info .dl i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold2),var(--gold3))}
+.store-btn{align-self:center;padding:8px 12px;border-radius:16px;background:rgba(232,194,106,.18);border:1px solid rgba(232,194,106,.45);color:var(--gold3);font-size:9.5px;white-space:nowrap}
+.store-btn.done{background:rgba(84,209,140,.12);border-color:rgba(84,209,140,.4);color:#a9f0c6}
+
+/* 金融 */
+.index-row{display:flex;align-items:center;gap:10px;padding:11px 8px;border-bottom:1px solid rgba(255,255,255,.06)}
+.index-row .nm{flex:1;font-size:10.5px}
+.index-row .nm small{display:block;font-size:8px;color:rgba(255,255,255,.4);margin-top:2px}
+.index-row .pv{font-variant-numeric:tabular-nums;font-size:11px;text-align:right}
+.index-row .pv small{display:block;font-size:8.5px;margin-top:2px}
+.up{color:var(--green)}.down{color:var(--red)}
+.index-row .trade{display:flex;gap:4px;margin-left:4px}
+.index-row .trade button{padding:5px 8px;border-radius:6px;font-size:8.5px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}
+.index-row .trade button.buy{background:rgba(84,209,140,.14);border-color:rgba(84,209,140,.35);color:#a9f0c6}
+.index-row .trade button.sell{background:rgba(229,72,77,.12);border-color:rgba(229,72,77,.3);color:#ffc9cb}
+.radio-ch{display:flex;gap:8px;flex-wrap:wrap}
+.radio-ch button{padding:9px 12px;border-radius:20px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);font-size:9.5px}
+.radio-ch button.on{background:rgba(232,194,106,.16);border-color:var(--gold);color:var(--gold3)}
+
+/* ===== 相機模式 ===== */
+#camera-ui{position:absolute;inset:0;z-index:55;display:none;background:transparent}
+#camera-ui.open{display:block}
+#camera-ui .vf{position:absolute;inset:0;pointer-events:none}
+#camera-ui .vf:before,#camera-ui .vf:after{content:"";position:absolute;inset:4vh 4vw;border:1px solid rgba(255,255,255,.18)}
+#camera-ui .corner{position:absolute;width:34px;height:34px;border-color:#fff;border-style:solid;opacity:.85}
+#camera-ui .c1{left:4vw;top:4vh;border-width:2px 0 0 2px}
+#camera-ui .c2{right:4vw;top:4vh;border-width:2px 2px 0 0}
+#camera-ui .c3{left:4vw;bottom:4vh;border-width:0 0 2px 2px}
+#camera-ui .c4{right:4vw;bottom:4vh;border-width:0 2px 2px 0}
+#camera-ui .grid{position:absolute;inset:4vh 4vw;background-image:linear-gradient(rgba(255,255,255,.09) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.09) 1px,transparent 1px);background-size:33.33% 33.33%}
+#camera-ui .cam-top{position:absolute;top:calc(16px + env(safe-area-inset-top));left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:0 26px;pointer-events:none}
+#camera-ui .cam-top .rec{display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:.24em;color:#fff}
+#camera-ui .rec i{width:8px;height:8px;border-radius:50%;background:#e5484d;animation:blink 1.4s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+#camera-ui .cam-top .mode{font-size:10px;letter-spacing:.18em;color:rgba(255,255,255,.7)}
+#camera-ui .cam-bottom{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:14px}
+#camera-ui .filter-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:0 14px}
+#camera-ui .filter-row button{padding:7px 13px;border-radius:16px;font-size:9px;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.16);color:rgba(255,255,255,.7)}
+#camera-ui .filter-row button.on{background:rgba(232,194,106,.2);border-color:var(--gold);color:var(--gold3)}
+#camera-ui .zoom-row{display:flex;align-items:center;gap:12px;width:min(460px,80vw);font-size:9px;color:rgba(255,255,255,.6)}
+#camera-ui input[type=range]{flex:1;accent-color:var(--gold);height:3px}
+#camera-ui .shutter-row{display:flex;align-items:center;gap:26px}
+#camera-ui .cam-close{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.1);font-size:16px;color:#fff}
+#camera-ui .cam-mode-btn{width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);font-size:20px}
+#camera-ui #shutter{width:76px;height:76px;border-radius:50%;background:#fff;border:5px solid rgba(255,255,255,.35);box-shadow:0 0 0 3px rgba(0,0,0,.4),0 8px 30px rgba(0,0,0,.5);transition:.1s}
+#camera-ui #shutter:active{transform:scale(.92)}
+#camera-ui .cam-exit{width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.2);font-size:18px;color:#fff}
+
+/* ===== 世界機場地圖 ===== */
+#world-map{position:absolute;inset:0;z-index:70;background:#04070c;display:none;flex-direction:column}
+#world-map.open{display:flex}
+.wm-head{flex:0 0 64px;display:flex;align-items:center;gap:16px;padding:0 24px;background:linear-gradient(180deg,rgba(8,10,14,.98),rgba(8,10,14,.6));z-index:2}
+.wm-head h2{font-family:var(--serif);font-size:18px;letter-spacing:.24em;font-weight:500;color:#fff8e3}
+.wm-head .sub{font-size:9px;letter-spacing:.2em;color:rgba(255,255,255,.4);margin-top:2px}
+.wm-head .close{margin-left:auto;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.08);font-size:15px;color:#fff}
+.wm-canvas-wrap{flex:1;position:relative;overflow:hidden}
+#world-map-canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#world-map-canvas:active{cursor:grabbing}
+.wm-zoom{position:absolute;right:20px;bottom:150px;display:flex;flex-direction:column;gap:6px}
+.wm-zoom button{width:38px;height:38px;border-radius:10px;background:rgba(10,14,20,.8);border:1px solid rgba(255,255,255,.15);font-size:16px;color:#fff}
+.wm-hint{position:absolute;left:20px;top:16px;font-size:9px;letter-spacing:.1em;color:rgba(255,255,255,.4);line-height:1.8;pointer-events:none}
+.wm-chips{position:absolute;left:20px;bottom:150px;display:flex;gap:6px;flex-wrap:wrap;max-width:60%}
+.wm-chips button{padding:6px 10px;border-radius:14px;background:rgba(10,14,20,.75);border:1px solid rgba(255,255,255,.13);font-size:9px;color:rgba(255,255,255,.7)}
+.wm-info{position:absolute;z-index:5;left:50%;transform:translateX(-50%);bottom:20px;width:min(560px,92vw);padding:16px 18px;border-radius:6px;
+  background:linear-gradient(180deg,rgba(14,18,24,.96),rgba(8,10,14,.96));border:1px solid rgba(232,194,106,.35);box-shadow:0 20px 70px rgba(0,0,0,.7);display:none}
+.wm-info.show{display:block}
+.wm-info .wm-name{font-size:15px;letter-spacing:.06em;color:#fff8e3}
+.wm-info .wm-sub{font-size:10px;color:rgba(255,255,255,.5);margin-top:4px;letter-spacing:.08em}
+.wm-info .wm-coords{font-size:9px;color:rgba(232,194,106,.8);margin-top:6px;letter-spacing:.1em;font-variant-numeric:tabular-nums}
+.wm-info .wm-actions{display:flex;gap:10px;margin-top:12px}
+.wm-info .wm-actions .btn{flex:1;min-height:44px;white-space:nowrap;background:linear-gradient(180deg,#f0d391,#c99a36);color:#17130a;font-weight:700;border:0;border-radius:4px;font-size:13px;letter-spacing:.08em}
+.wm-info .wm-actions .ghost{flex:0 0 110px;background:transparent;color:#e8e2d4;border:1px solid rgba(255,255,255,.28);padding:11px 18px}
+
+/* 飛行過場 */
+#flight-overlay{position:absolute;inset:0;z-index:80;background:radial-gradient(ellipse at center,#0b1626 0%,#03050a 75%);display:none;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+#flight-overlay.open{display:flex}
+#flight-overlay .plane{font-size:54px;color:var(--gold3);filter:drop-shadow(0 0 30px rgba(232,194,106,.5));animation:flyBob 2.4s ease-in-out infinite}
+@keyframes flyBob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-14px) rotate(2deg)}}
+#flight-overlay .fo-title{font-family:var(--serif);font-size:22px;letter-spacing:.3em;margin-top:24px;color:#fff8e3}
+#flight-overlay .fo-route{font-size:11px;letter-spacing:.2em;color:rgba(255,255,255,.5);margin-top:10px}
+#flight-overlay .fo-bar{width:min(420px,70vw);height:2px;background:rgba(255,255,255,.12);margin-top:30px;overflow:hidden}
+#flight-overlay .fo-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold2),var(--gold3));transition:width .2s linear}
+#flight-overlay .fo-status{font-size:9px;letter-spacing:.3em;color:var(--gold);margin-top:12px}
+#flight-overlay .fo-stars{position:absolute;inset:0;background-image:radial-gradient(1px 1px at 20% 30%,#fff,transparent),radial-gradient(1px 1px at 70% 20%,#fff,transparent),radial-gradient(1px 1px at 40% 70%,#fff,transparent),radial-gradient(1px 1px at 85% 60%,#fff,transparent),radial-gradient(1px 1px at 60% 85%,#fff,transparent);opacity:.5}
+
+/* 響應式 */
+@media(max-width:820px){
+  #brand{display:none}
+  #top-right{right:12px;top:max(10px,env(safe-area-inset-top))}
+  #fps{display:none}
+  .money-line{white-space:nowrap}
+  .money-line{font-size:13px}
+  .stat-row{display:none}
+  #weather-chip{display:none}
+  #minimap-wrap{width:104px;height:104px;left:10px;top:max(10px,env(safe-area-inset-top));bottom:auto}
+  #speedo{left:auto;right:10px;top:calc(122px + env(safe-area-inset-top));bottom:auto;text-align:right}
+  #speed-num{font-size:30px;line-height:1}
+  #rpm{width:74px;height:4px}
+  #gear{width:20px;height:20px;font-size:9px}
+  #phone-btn{width:44px;height:44px;right:8px;top:44%;font-size:20px}
+  #location{left:auto;right:10px;top:calc(54px + env(safe-area-inset-top));transform:none;text-align:right;padding:3px 8px;max-width:64vw;white-space:normal}
+  #street-name{font-size:12px}
+  #street-name #district-name{display:none}
+  #toast-stack{top:calc(150px + env(safe-area-inset-top));width:min(360px,88vw)}
+  #gps-line{display:none}
+  #airport-dist{display:none}
+  #airport-hint{bottom:calc(190px + env(safe-area-inset-bottom));padding:9px 12px;gap:10px;max-width:94vw}
+  #airport-hint .ah-t{font-size:10px}
+  #airport-hint .ah-btn{padding:7px 10px;font-size:10px}
+  #subtitle{left:10px;bottom:calc(160px + env(safe-area-inset-bottom));font-size:10px;max-width:210px}
+  .phone-shell{width:100vw;height:100vh;height:100dvh;border-radius:0;padding:0;box-shadow:inset 0 0 0 2px rgba(232,194,106,.62),0 0 60px rgba(232,194,106,.16)}
+  .phone-shell:before{inset:0;border-radius:0}
+  .phone-screen{inset:0;border-radius:0}
+  #joy{width:112px;height:112px;left:10px;bottom:calc(10px + env(safe-area-inset-bottom))}
+  #joy-knob{width:44px;height:44px;margin:-22px 0 0 -22px}
+  #pedals{right:6px;bottom:calc(6px + env(safe-area-inset-bottom));transform:scale(.76);transform-origin:bottom right}
+  .wm-head h2{font-size:14px}
+  .wm-head .sub{display:none}
+}
+@media(max-height:600px){
+  .phone-shell{height:100vh;width:min(720px,100vw)}
+  #phone-home .ph-apps{gap:10px 8px}
+  .ph-app .ic{width:44px;height:44px;font-size:20px}
+  .ph-clock .t{font-size:34px}
+}
+body.touch #minimap-wrap{width:128px;height:128px}
+body.touch #speed-num{font-size:46px}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="game-root">
+  <canvas id="gl"></canvas>
+  <div id="vignette"></div>
+  <div id="letterbox"></div>
+
+  <!-- 載入 -->
+  <div id="loading">
+    <div class="load-crest">FLYLE</div>
+    <div class="load-sub">巨星特首</div>
+    <div class="load-tag">全球巨星 · 香港行政長官 · 李嘉誠孫仔<br>GTA 次世代 · 1:1 真實世界開放世界</div>
+    <div class="load-bar-wrap">
+      <div class="load-bar"><i id="load-progress"></i></div>
+      <div class="load-status"><span id="load-label">正在初始化世界引擎…</span><span id="load-pct">0%</span></div>
+    </div>
+    <button id="start-btn" class="hidden">點擊進入香港</button>
+    <div class="load-note">建議使用 Chrome / Edge / Safari 最新版本 · 首次載入需要下載真實地圖資料<br>駕駛：WASD／方向鍵 · 手機：左搖桿＋右側踏板 · 手機：P 或右側金色圖示</div>
+  </div>
+
+  <!-- 開場字幕 -->
+  <div id="intro">
+    <div class="i1">FLYLE</div>
+    <div class="i2">巨星特首</div>
+    <div class="i3">香港西貢台灣別墅 · 海拔 26 米山海平台<br>你的黃金開篷超跑已就緒，副駕獅子正在望向海灣。</div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="brand"><div><b>FLYLE</b><em>GLOBAL ICON · CHIEF EXECUTIVE</em></div><span>巨星特首</span></div>
+    <div id="top-right">
+      <div class="money-line"><small>李氏黑卡</small><span id="money">HK$ 8,850 億</span></div>
+      <div class="stat-row">
+        <span>威懾 <b id="stat-deter">78</b><i><u id="bar-deter" style="width:78%"></u></i></span>
+        <span>人氣 <b id="stat-fame">92</b><i><u id="bar-fame" style="width:92%"></u></i></span>
+        <span>支持 <b id="stat-approve">61</b><i><u id="bar-approve" style="width:61%"></u></i></span>
+      </div>
+    </div>
+    <div id="weather-chip">☀️ 維港晴空</div>
+    <div id="location">
+      <div id="street-name">西貢台灣別墅 · 私人海景車道<small id="district-name">香港 · 西貢</small></div>
+      <div id="gps-line">22.38140°N 114.27050°E</div>
+    </div>
+    <div id="minimap-wrap">
+      <canvas id="minimap" width="420" height="420"></canvas>
+      <div id="map-north">N</div>
+      <div id="map-scale">200 m</div>
+    </div>
+    <div id="airport-dist">距最近機場 <b>—</b></div>
+    <div id="airport-hint" class="hidden">
+      <div><div class="ah-t" id="ah-title">✈️ 已進入香港國際機場 1.5 公里範圍</div><div class="ah-s" id="ah-sub">轉機模式已解鎖 · 全球航線任意選擇</div></div>
+      <div class="ah-btn" id="ah-btn">進入轉機模式</div>
+    </div>
+    <div id="speedo">
+      <div id="speed-num">0</div>
+      <div id="speed-unit">KM / H</div>
+      <div id="gear-line"><div id="rpm"><i id="rpm-bar"></i></div><div id="gear">N</div></div>
+    </div>
+    <button id="phone-btn">📱</button>
+    <div id="toast-stack"></div>
+    <div id="subtitle"></div>
+    <div id="photo-hint">📷 相片已存入「相簿」App</div>
+  </div>
+
+  <div id="flash"></div>
+  <div id="strike-flash"></div>
+  <div id="fps"></div>
+
+  <!-- 觸控駕駛 -->
+  <div id="touch-controls">
+    <div id="joy"><div id="joy-knob"></div></div>
+    <div id="pedals">
+      <div class="pedal" id="pedal-gas"><b>▲</b>油門</div>
+      <div class="pedal" id="pedal-brake"><b>▼</b>煞車</div>
+      <div class="pedal" id="pedal-turbo"><b>⚡</b>渦輪</div>
+      <div class="pedal" id="pedal-hand"><b>⟲</b>甩尾</div>
+      <div class="pedal" id="pedal-horn"><b>📢</b>喇叭</div>
+      <div class="pedal" id="pedal-cam"><b>🎥</b>視角</div>
+    </div>
+  </div>
+
+  <!-- 黃金手機 -->
+  <div id="phone">
+    <div class="phone-shell">
+      <div class="phone-notch"></div>
+      <div class="phone-screen">
+        <div class="phone-status"><span id="phone-time">18:47</span><span class="ps-r">5G ▂▄▆ <span id="phone-batt">88%</span></span></div>
+        <div class="phone-body">
+          <div id="phone-home">
+            <div class="ph-clock"><div class="t" id="ph-clock-t">18:47</div><div class="d" id="ph-clock-d">12月13日 星期日 · 香港</div></div>
+            <div class="ph-logo">FLYLE</div>
+            <div class="ph-wall"></div>
+            <div class="ph-apps" id="ph-apps">
+              <div class="ph-app" data-app="settings"><div class="ic dark">⚙️</div><span>設定</span></div>
+              <div class="ph-app" data-app="company"><div class="ic gold">🏢</div><span>公司管理</span></div>
+              <div class="ph-app" data-app="camera"><div class="ic dark">📷</div><span>相機</span></div>
+              <div class="ph-app" data-app="album"><div class="ic purple">🖼️</div><span>相簿</span></div>
+              <div class="ph-app" data-app="privileges"><div class="ic red">⚔️</div><span>特權</span></div>
+              <div class="ph-app" data-app="maps"><div class="ic green">🗺️</div><span>地圖</span></div>
+              <div class="ph-app" data-app="store"><div class="ic blue">🛍️</div><span>FLY STORE</span></div>
+            </div>
+            <div class="ph-dock">
+              <div class="ph-app" data-app="camera"><div class="ic dark">📷</div></div>
+              <div class="ph-app" data-app="maps"><div class="ic green">🗺️</div></div>
+              <div class="ph-app" data-app="privileges"><div class="ic red">⚔️</div></div>
+              <div class="ph-app" data-app="settings"><div class="ic dark">⚙️</div></div>
+            </div>
+            <div class="ph-homebar"></div>
+          </div>
+
+          <!-- 設定 -->
+          <section class="app-screen" data-screen="settings">
+            <div class="app-head"><button data-back>‹</button><h3>⚙️ 設定</h3><small>PRIVATE SETTINGS</small></div>
+            <div class="app-body">
+              <div class="sec-title">畫質與效能</div>
+              <div class="seg" id="seg-quality"><button data-q="ultra" class="on">GTA 極致光影</button><button data-q="smooth">手機流暢模式</button></div>
+              <div class="toggle-row"><div>環境反射與輝光<small>PMREM 動態反射 · Bloom 霓虹輝光</small></div><div class="sw on" id="sw-bloom"></div></div>
+              <div class="toggle-row"><div>高解析陰影<small>PCFSoftShadowMap · 即時軟陰影</small></div><div class="sw on" id="sw-shadow"></div></div>
+              <div class="sec-title">操作與視角</div>
+              <div class="seg" id="seg-cam"><button data-c="chase" class="on">GTA 動態追尾</button><button data-c="cinema">電影環繞</button><button data-c="sat">衛星俯視</button></div>
+              <div class="toggle-row"><div>遊戲音效<small>引擎聲浪 · 環境音 · 巴士原聲</small></div><div class="sw on" id="sw-audio"></div></div>
+              <div class="toggle-row"><div>手機虛擬觸控鍵<small>多點觸控搖桿與踏板</small></div><div class="sw" id="sw-touch"></div></div>
+              <div class="sec-title">私人氣象衛星</div>
+              <div class="weather-grid" id="weather-grid">
+                <button data-w="sunny" class="on"><b>☀️</b>維港晴空</button>
+                <button data-w="sunset"><b>🌇</b>太平山黃昏</button>
+                <button data-w="night"><b>🌃</b>霓虹夜景</button>
+                <button data-w="rain"><b>🌧️</b>紅色暴雨</button>
+                <button data-w="storm"><b>⛈️</b>黑色暴雨雷暴</button>
+              </div>
+              <div style="height:10px"></div>
+            </div>
+          </section>
+
+          <!-- 公司 -->
+          <section class="app-screen" data-screen="company">
+            <div class="app-head"><button data-back>‹</button><h3>🏢 公司管理</h3><small>LI GROUP</small></div>
+            <div class="app-body">
+              <div class="asset-hero">
+                <div class="lbl">李氏家族黑卡 · 可動用資產</div>
+                <div class="val" id="company-money">HK$ 8,850 億</div>
+                <div class="chg">▲ 年度化回報 18.6% · 跨國控股 47 家</div>
+              </div>
+              <div class="sec-title">跨國控股版圖</div>
+              <div id="holdings"></div>
+              <div class="sec-title">專屬車隊 · 平板拖車快遞</div>
+              <div id="fleet"></div>
+              <div class="card" style="font-size:9px;color:rgba(255,255,255,.45);line-height:1.8">呼叫後，重型平板拖車將閃爍黃色警示燈沿當前道路駛近，放下液壓斜坡板為你卸下全新座駕。</div>
+            </div>
+          </section>
+
+          <!-- 相機 -->
+          <section class="app-screen" data-screen="camera">
+            <div class="app-head"><button data-back>‹</button><h3>📷 相機</h3><small>FLYLE CAMERA</small></div>
+            <div class="app-body">
+              <div class="card" style="text-align:center;padding:26px 14px">
+                <div style="font-size:46px">📷</div>
+                <div style="margin-top:12px;font-size:12px;letter-spacing:.1em">FLYLE 專業影像系統</div>
+                <div style="font-size:9px;color:rgba(255,255,255,.45);margin-top:6px;line-height:1.8">仿單眼觀景窗 · 變焦 · 電影濾鏡<br>與副駕獅子自拍，或拍下世界地標</div>
+                <div style="height:14px"></div>
+                <button class="btn" id="open-camera">開啟相機觀景窗</button>
+              </div>
+              <div class="sec-title">拍攝小提示</div>
+              <div class="card" style="font-size:9.5px;color:rgba(255,255,255,.55);line-height:2">· 自拍鏡頭會自動拉近至 FLYLE 與獅子<br>· 街拍鏡頭保留完整 3D 實景與變焦<br>· 照片自動記錄城市、街道、GPS 與時間<br>· 按下快門後可於「相簿」下載至裝置</div>
+            </div>
+          </section>
+
+          <!-- 相簿 -->
+          <section class="app-screen" data-screen="album">
+            <div class="app-head"><button data-back>‹</button><h3>🖼️ 相簿</h3><small id="album-count">0 PHOTOS</small></div>
+            <div class="app-body"><div class="album-grid" id="album-grid"></div><div class="album-empty" id="album-empty">尚未拍攝任何照片<br>打開相機，記錄你的巨星時刻</div></div>
+          </section>
+
+          <!-- 特權 -->
+          <section class="app-screen" data-screen="privileges">
+            <div class="app-head"><button data-back>‹</button><h3>⚔️ 特權</h3><small>TOP SECRET</small></div>
+            <div class="app-body">
+              <div class="stat-grid">
+                <div class="stat-box"><small>全球最高威懾力</small><b id="pv-deter">78</b><i><u id="pv-bar-deter" style="width:78%"></u></i></div>
+                <div class="stat-box"><small>全球巨星人氣</small><b id="pv-fame">92</b><i><u id="pv-bar-fame" style="width:92%"></u></i></div>
+                <div class="stat-box"><small>香港特首支持度</small><b id="pv-approve">61</b><i><u id="pv-bar-approve" style="width:61%"></u></i></div>
+                <div class="stat-box"><small>家族黑卡資產</small><b id="pv-money">8,850 億</b><i><u id="pv-bar-money" style="width:88%"></u></i></div>
+              </div>
+              <div class="sec-title">全球軍事與國家管制 · 加密專線</div>
+              <div class="country-grid" id="country-grid"></div>
+              <div class="sec-title">打擊方案</div>
+              <div class="op-list" id="op-list">
+                <div class="op on" data-op="orbital"><b>🛰️</b><div>衛星軌道精準打擊<small>天基雷射 · 3D 光束與衝擊波</small></div></div>
+                <div class="op" data-op="carrier"><b>🚢</b><div>航母艦隊海空封鎖<small>航母戰鬥群 · 全球航線封鎖</small></div></div>
+                <div class="op" data-op="sof"><b>🎖️</b><div>特種部隊全面接管<small>黑色行動 · 首都要地接管</small></div></div>
+                <div class="op" data-op="hostile"><b>💼</b><div>財團惡意收購制裁<small>資本狙擊 · 即時資產重估</small></div></div>
+              </div>
+              <button class="btn danger" id="launch-strike">⚡ 確認下達全球打擊指令</button>
+              <div class="priv-log" id="priv-log"></div>
+              <div class="sec-title">香港行政長官特權</div>
+              <div class="btn-row"><button class="btn ghost" id="clear-road">🚔 清空前方道路</button><button class="btn ghost" id="escort-btn">🏍️ 警隊開路護航</button></div>
+              <div class="sec-title">全球巨星特權</div>
+              <button class="btn ghost" id="fan-tour">🎤 全城粉絲狂熱巡演動員</button>
+              <div style="height:8px"></div>
+            </div>
+          </section>
+
+          <!-- 地圖 -->
+          <section class="app-screen" data-screen="maps">
+            <div class="app-head"><button data-back>‹</button><h3>🗺️ 地圖</h3><small>1:1 GPS</small></div>
+            <div class="app-body">
+              <div class="map-canvas-wrap"><canvas id="phone-map-canvas" width="640" height="440"></canvas></div>
+              <div class="map-info">
+                <div><small>當前位置</small><b id="map-gps">22.38140, 114.27050</b></div>
+                <div><small>城市 · 國家</small><b id="map-city">香港 · 西貢</b></div>
+                <div><small>真實街道</small><b id="map-street">私人海景車道</b></div>
+                <div><small>最近機場</small><b id="map-airport">HKG · 15.2 km</b></div>
+              </div>
+              <div class="sec-title">周邊真實巴士站與路線</div>
+              <div class="bus-list" id="bus-list"></div>
+              <div class="sec-title">導航</div>
+              <div class="btn-row"><button class="btn" id="nav-airport">🧭 導航前往最近機場</button></div>
+              <div style="height:8px"></div>
+              <button class="btn ghost" id="map-transit" disabled>✈️ 進入機場轉機模式（需 1.5 公里內）</button>
+              <div style="height:6px"></div>
+            </div>
+          </section>
+
+          <!-- 商店 -->
+          <section class="app-screen" data-screen="store">
+            <div class="app-head"><button data-back>‹</button><h3>🛍️ FLY STORE</h3><small>OFFICIAL</small></div>
+            <div class="app-body">
+              <div class="card" style="font-size:9.5px;color:rgba(255,255,255,.55);line-height:1.8">FLYLE 官方應用商店。下載後圖示會新增至手機主畫面，所有安裝狀態自動保存。</div>
+              <div id="store-list"></div>
+            </div>
+          </section>
+
+          <!-- 已安裝：金融 -->
+          <section class="app-screen" data-screen="markets">
+            <div class="app-head"><button data-back>‹</button><h3>📈 全球金融操盤</h3><small>LIVE</small></div>
+            <div class="app-body">
+              <div class="asset-hero"><div class="lbl">可動用資產</div><div class="val" id="markets-money">HK$ 8,850 億</div><div class="chg">華爾街 · 倫敦 · 東京 · 香港 即時聯動</div></div>
+              <div class="sec-title">全球主要指數</div>
+              <div id="market-list"></div>
+              <div class="card" style="font-size:8.5px;color:rgba(255,255,255,.4);line-height:1.8;margin-top:10px">買入後資產將即時扣減，賣出可套現。指數每秒波動，李氏家族的黑卡正在等待你的下一個決定。</div>
+            </div>
+          </section>
+
+          <!-- 已安裝：保鑣 -->
+          <section class="app-screen" data-screen="escort">
+            <div class="app-head"><button data-back>‹</button><h3>🛡️ 私人保鑣車隊</h3><small>ROYAL</small></div>
+            <div class="app-body">
+              <div class="card" style="text-align:center;padding:22px">
+                <div style="font-size:42px">🛡️</div>
+                <div style="font-size:12px;margin-top:10px;letter-spacing:.08em">2 輛黑色防彈越野保鑣車</div>
+                <div style="font-size:9px;color:rgba(255,255,255,.45);margin-top:6px;line-height:1.8">將自動維持編隊緊跟超跑左右兩側<br>VIP 級維安 · 全程護航</div>
+                <div style="height:12px"></div>
+                <button class="btn" id="summon-escort">召喚保鑣車隊</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 已安裝：電台 -->
+          <section class="app-screen" data-screen="radio">
+            <div class="app-head"><button data-back>‹</button><h3>🎵 巨星私人電台</h3><small>ON AIR</small></div>
+            <div class="app-body">
+              <div class="card" style="text-align:center;padding:22px">
+                <div style="font-size:42px" id="radio-icon">🎵</div>
+                <div style="font-size:12px;margin-top:10px" id="radio-now">尚未播放</div>
+                <div style="font-size:9px;color:rgba(255,255,255,.45);margin-top:6px">Web Audio 即時合成 · 豪華超跑音響</div>
+              </div>
+              <div class="sec-title">頻道</div>
+              <div class="radio-ch" id="radio-channels">
+                <button data-ch="synthwave" class="on">🌆 Synthwave</button>
+                <button data-ch="jazz">🎷 VIP 爵士</button>
+                <button data-ch="anthem">🌍 世界巡演主題曲</button>
+                <button data-ch="off">⏹ 關閉</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 已安裝：無人機 -->
+          <section class="app-screen" data-screen="drone">
+            <div class="app-head"><button data-back>‹</button><h3>🚁 空中支援無人機</h3><small>RECON</small></div>
+            <div class="app-body">
+              <div class="card" style="text-align:center;padding:22px">
+                <div style="font-size:42px">🚁</div>
+                <div style="font-size:12px;margin-top:10px">高空戰術偵察無人機</div>
+                <div style="font-size:9px;color:rgba(255,255,255,.45);margin-top:6px;line-height:1.8">釋放後切換自由上帝視角<br>俯瞰整座 1:1 城市與交通</div>
+                <div style="height:12px"></div>
+                <button class="btn" id="drone-toggle">釋放無人機</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 相機觀景窗 -->
+  <div id="camera-ui">
+    <div class="vf"><div class="grid"></div></div>
+    <div class="corner c1"></div><div class="corner c2"></div><div class="corner c3"></div><div class="corner c4"></div>
+    <div class="cam-top"><div class="rec"><i></i><span id="cam-mode-label">FLYLE 與副駕獅子自拍</span></div><div class="mode">1:1 實景 · <span id="cam-filter-label">原色</span></div></div>
+    <div class="cam-bottom">
+      <div class="filter-row" id="filter-row">
+        <button data-f="none" class="on">原色</button>
+        <button data-f="blackgold">黑金奢華</button>
+        <button data-f="cyber">賽博霓虹</button>
+        <button data-f="retro">復古膠片</button>
+      </div>
+      <div class="zoom-row"><span>ZOOM</span><input type="range" id="zoom" min="1" max="4" step="0.05" value="1"><span id="zoom-val">1.0×</span></div>
+      <div class="shutter-row">
+        <button class="cam-mode-btn" id="cam-switch" title="切換鏡頭">🤳</button>
+        <button id="shutter"></button>
+        <button class="cam-exit" id="cam-close">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 相簿檢視 -->
+  <div class="album-viewer" id="album-viewer">
+    <button class="close" id="album-close">✕</button>
+    <img id="album-img" alt="FLYLE 相片">
+    <div class="meta" id="album-meta"></div>
+    <div class="acts"><button class="btn" id="album-download">⬇️ 下載至裝置</button><button class="btn ghost" id="album-delete">🗑️ 刪除照片</button></div>
+  </div>
+
+  <!-- 世界機場地圖 -->
+  <div id="world-map">
+    <div class="wm-head">
+      <div><h2>全球航線世界地圖</h2><div class="sub">WORLD AIRPORT MAP · 4,157 個真實機場 · 點選任一機場</div></div>
+      <button class="close" id="wm-close">✕</button>
+    </div>
+    <div class="wm-canvas-wrap">
+      <canvas id="world-map-canvas"></canvas>
+      <div class="wm-hint">滾輪／雙指縮放 · 拖曳平移<br>點選機場圖示查看跑道與航線資料</div>
+      <div class="wm-zoom"><button id="wm-in">＋</button><button id="wm-out">－</button><button id="wm-reset">◎</button></div>
+      <div class="wm-chips" id="wm-chips"></div>
+      <div class="wm-info" id="wm-info">
+        <div class="wm-name" id="wm-name">—</div>
+        <div class="wm-sub" id="wm-sub">—</div>
+        <div class="wm-coords" id="wm-coords">—</div>
+        <div class="wm-actions"><button class="btn" id="wm-fly">✈️ 確定飛行</button><button class="btn ghost" id="wm-cancel">取消</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 飛行過場 -->
+  <div id="flight-overlay">
+    <div class="fo-stars"></div>
+    <div class="plane">✈️</div>
+    <div class="fo-title">FLYLE 私人專機</div>
+    <div class="fo-route" id="fo-route">HKG → LHR</div>
+    <div class="fo-bar"><i id="fo-bar"></i></div>
+    <div class="fo-status" id="fo-status">正在滑行至跑道…</div>
+  </div>
+</div>
+
+<script type="module" src="./hk-map-3d.js"></script>
+</body>
+</html>
