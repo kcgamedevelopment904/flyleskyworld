@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   WORLD_AIRPORTS, AIRPORT_TYPE_NAME, COUNTRY_NAMES, AIRPORT_ZH, CITIES, WORLD_LAND,
   HK_SAIKUNG, HK_MAJOR_ROADS, HK_BUS_ROUTES, HK_DISTRICTS, VILLA, SAIKUNG_BBOX,
-  AIRPORT_BY_CODE, airportLabel, locatePlace, nearestAirport
+  AIRPORT_BY_CODE, airportLabel, locatePlace, nearestAirport, DEM_TERRAIN_ZOOM, DEM_TERRAIN_URL
 } from './world-map-data.js';
 for (const _a of WORLD_AIRPORTS) AIRPORT_BY_CODE[_a[0]] = _a;
 
@@ -95,6 +95,17 @@ function showSubtitle(text, ms = 3000) {
   clearTimeout(subtitleTimer);
   subtitleTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
+function dismissIntro() { const el = $('intro'); if (el) el.classList.remove('show'); }
+function speakHK(text) {
+  if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return false;
+  try {
+    const utterance = new SpeechSynthesisUtterance(text);
+    const voices = speechSynthesis.getVoices();
+    utterance.voice = voices.find(v => /^zh-HK/i.test(v.lang)) || voices.find(v => /^zh/i.test(v.lang)) || null;
+    utterance.lang = 'zh-HK'; utterance.rate = 0.96; utterance.pitch = 1; utterance.volume = 0.9;
+    speechSynthesis.cancel(); speechSynthesis.speak(utterance); return true;
+  } catch (_) { return false; }
+}
 
 // ---------------------------------------------------------------------------
 // 遊戲狀態與存檔
@@ -108,14 +119,16 @@ const G = {
   carId: 'gold', installed: [], photos: [],
   deterMax: 100, frame: 0, fps: 0, drone: false, escort: false,
   radioCh: 'off', nearAirport: null, nearAirportDist: 99999, navTarget: null,
-  stats: { deals: 0, strikes: 0, fans: 0 }, envRT: null, startedAt: 0
+  stats: { deals: 0, strikes: 0, fans: 0 }, socialPosts: [],
+  ctos: { installed: false, blackout: false, greenWaveUntil: 0, busBoostUntil: 0 },
+  onFoot: false, vehicleMode: 'car', envRT: null, startedAt: 0
 };
 const SAVE_KEY = 'flyle_save_v2';
 function loadState() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (s) {
-      for (const k of ['money', 'deter', 'fame', 'approve', 'carId', 'weather', 'quality', 'camMode', 'audioOn', 'touch', 'installed', 'photos', 'radioCh', 'stats']) {
+      for (const k of ['money', 'deter', 'fame', 'approve', 'carId', 'weather', 'quality', 'camMode', 'audioOn', 'touch', 'installed', 'photos', 'radioCh', 'stats', 'socialPosts', 'ctos']) {
         if (s[k] !== undefined) G[k] = s[k];
       }
     }
@@ -129,7 +142,8 @@ function saveState() {
       localStorage.setItem(SAVE_KEY, JSON.stringify({
         money: G.money, deter: G.deter, fame: G.fame, approve: G.approve, carId: G.carId,
         weather: G.weather, quality: G.quality, camMode: G.camMode, audioOn: G.audioOn, touch: G.touch,
-        installed: G.installed, photos: G.photos, radioCh: G.radioCh, stats: G.stats
+        installed: G.installed, photos: G.photos, radioCh: G.radioCh, stats: G.stats,
+        socialPosts: G.socialPosts.slice(0, 30), ctos: G.ctos
       }));
     } catch (e) { toast('⚠️ 相簿儲存空間已滿，請刪除部分照片', 'warn'); }
   }, 350);
@@ -154,6 +168,7 @@ const origin = { lat: VILLA.lat, lon: VILLA.lon };
 function setOrigin(lat, lon) {
   origin.lat = lat; origin.lon = lon;
   proj.setOrigin(lat, lon);
+  loadElevationNeighborhood(lat, lon).catch(() => {});
 }
 
 // ---------------------------------------------------------------------------
@@ -490,6 +505,78 @@ function buildSeaGrid() {
   SEA.data = data;
 }
 buildSeaGrid();
+// Optional AWS Terrain Tiles (Terrarium). If offline/CORS-limited, use the seeded fallback below.
+const elevationTiles = new Map(), elevationPending = new Map();
+let elevationCenterKey = '', elevationSource = 'procedural fallback', elevationRefreshPending = false;
+function refreshElevationWorld() {
+  if (!G.ready || !elevationTiles.size) { elevationRefreshPending = true; return; }
+  buildTerrain(terrainCenter.x, terrainCenter.z);
+  if (typeof chunks !== 'undefined' && typeof disposeChunk === 'function') {
+    for (const ch of [...chunks.values()]) disposeChunk(ch);
+    updateChunks(0, true);
+  }
+  elevationRefreshPending = false;
+}
+function elevationTileXY(lat, lon, z = DEM_TERRAIN_ZOOM) {
+  const n = 2 ** z, safeLat = clamp(lat, -85.0511, 85.0511);
+  const x = Math.floor((lon + 180) / 360 * n);
+  const r = safeLat * DEG;
+  const y = Math.floor((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n);
+  return { x: clamp(x, 0, n - 1), y: clamp(y, 0, n - 1), z, n };
+}
+async function loadElevationTile(x, y, z = DEM_TERRAIN_ZOOM) {
+  const key = `${z}/${x}/${y}`;
+  if (elevationTiles.has(key)) return elevationTiles.get(key);
+  if (elevationPending.has(key)) return elevationPending.get(key);
+  const task = (async () => {
+    const ctrl = new AbortController(), timeout = setTimeout(() => ctrl.abort(), 6500);
+    try {
+      const url = DEM_TERRAIN_URL.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+      const res = await fetch(url, { mode: 'cors', signal: ctrl.signal, cache: 'force-cache' });
+      if (!res.ok) throw new Error(`DEM HTTP ${res.status}`);
+      const bmp = await createImageBitmap(await res.blob());
+      const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+      const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(bmp, 0, 0); bmp.close?.();
+      const tile = { data: cx.getImageData(0, 0, cv.width, cv.height).data, width: cv.width, height: cv.height };
+      elevationTiles.set(key, tile);
+      while (elevationTiles.size > 36) elevationTiles.delete(elevationTiles.keys().next().value);
+      return tile;
+    } finally { clearTimeout(timeout); elevationPending.delete(key); }
+  })();
+  elevationPending.set(key, task);
+  return task;
+}
+function sampleElevation(lat, lon) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 85.0511) return null;
+  const t = elevationTileXY(lat, lon), key = `${t.z}/${t.x}/${t.y}`, tile = elevationTiles.get(key);
+  if (!tile) return null;
+  const n = t.n, fx = (lon + 180) / 360 * n - t.x;
+  const r = clamp(lat, -85.0511, 85.0511) * DEG;
+  const fy = (1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n - t.y;
+  const px = clamp(Math.floor(fx * tile.width), 0, tile.width - 1), py = clamp(Math.floor(fy * tile.height), 0, tile.height - 1);
+  const i = (py * tile.width + px) * 4, d = tile.data;
+  return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768;
+}
+async function loadElevationNeighborhood(lat, lon, radius = 1) {
+  const t = elevationTileXY(lat, lon), center = `${t.z}/${t.x}/${t.y}`;
+  if (center === elevationCenterKey) return;
+  elevationCenterKey = center;
+  const jobs = [];
+  for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+    const x = t.x + dx, y = t.y + dy;
+    if (x >= 0 && x < t.n && y >= 0 && y < t.n) jobs.push(loadElevationTile(x, y, t.z));
+  }
+  const result = await Promise.allSettled(jobs);
+  if (elevationCenterKey !== center) return;
+  if (result.some(r => r.status === 'fulfilled')) {
+    elevationSource = 'AWS Terrarium DEM';
+    if ($('load-label') && !G.ready) $('load-label').textContent = '載入全球實測高程瓦片 · 離線時自動使用程序地形';
+    if (G.ready && typeof buildTerrain === 'function') {
+      refreshElevationWorld();
+      toast('⛰️ 全球高程資料已套用；未載入區域以離線地形補足。', 'good');
+    } else elevationRefreshPending = true;
+  }
+}
 function isSea(lat, lon) {
   if (lat < BBOX.s || lat > BBOX.n || lon < BBOX.w || lon > BBOX.e) return false;
   const i = Math.round((lon - BBOX.w) / (BBOX.e - BBOX.w) * (SEA.W - 1));
@@ -514,7 +601,8 @@ function terrainHeight(x, z) {
     const dVilla = Math.hypot(x, z);
     const city = locatePlace(lat, lon).cityRef;
     const amp = city && city.terrain === 'hills' ? 26 : city ? 8 : 18;
-    h = 4 + fbm(x * 0.0016, z * 0.0016) * amp + fbm(x * 0.012, z * 0.012) * 2.2;
+    const dem = sampleElevation(lat, lon);
+    h = dem === null ? 4 + fbm(x * 0.0016, z * 0.0016) * amp + fbm(x * 0.012, z * 0.012) * 2.2 : dem;
     if (nearVilla && dVilla < VILLA_R) h = lerp(26, h, smoothstep(46, VILLA_R, dVilla));
     else if (nearVilla && dVilla < 240) h = lerp(h, 26, smoothstep(240, VILLA_R, dVilla) * 0.35);
   }
@@ -572,6 +660,11 @@ function updateRain(dt) {
 }
 let lightningTimer = 6;
 function updateWeather(dt) {
+  const base = WEATHERS[G.weather] || WEATHERS.sunny;
+  const blackout = !!G.ctos?.blackout;
+  sun.intensity = blackout ? Math.max(0.025, base.sunI * 0.035) : base.sunI;
+  hemi.intensity = blackout ? Math.max(0.025, base.hemi * 0.08) : base.hemi;
+  renderer.toneMappingExposure = blackout ? base.exp * 0.62 : base.exp;
   if (G.weather === 'storm') {
     lightningTimer -= dt;
     if (lightningTimer <= 0) {

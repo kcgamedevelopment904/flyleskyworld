@@ -424,7 +424,8 @@ body:not(.touch) #touch-controls{display:none}
   #street-name #district-name{display:none}
   #toast-stack{top:calc(150px + env(safe-area-inset-top));width:min(360px,88vw)}
   #gps-line{display:none}
-  #airport-dist{display:none}
+  #airport-dist{display:block;position:absolute;right:10px;top:calc(102px + env(safe-area-inset-top));bottom:auto;font-size:9px}
+  #speedo{top:calc(123px + env(safe-area-inset-top));bottom:auto}
   #airport-hint{bottom:calc(190px + env(safe-area-inset-bottom));padding:9px 12px;gap:10px;max-width:94vw}
   #airport-hint .ah-t{font-size:10px}
   #airport-hint .ah-btn{padding:7px 10px;font-size:10px}
@@ -435,6 +436,7 @@ body:not(.touch) #touch-controls{display:none}
   #joy{width:112px;height:112px;left:10px;bottom:calc(10px + env(safe-area-inset-bottom))}
   #joy-knob{width:44px;height:44px;margin:-22px 0 0 -22px}
   #pedals{right:6px;bottom:calc(6px + env(safe-area-inset-bottom));transform:scale(.76);transform-origin:bottom right}
+  #pedal-enter{right:162px;bottom:134px;width:56px;height:56px}
   .wm-head h2{font-size:14px}
   .wm-head .sub{display:none}
 }
@@ -446,6 +448,22 @@ body:not(.touch) #touch-controls{display:none}
 }
 body.touch #minimap-wrap{width:128px;height:128px}
 body.touch #speed-num{font-size:46px}
+/* HUD 固定垂直次序：地點／街道 → 最近機場 → 速度錶 */
+#location{left:auto;right:26px;top:auto;bottom:calc(184px + env(safe-area-inset-bottom));transform:none;width:min(360px,38vw);max-width:calc(100vw - 36px);white-space:normal;text-align:right;padding:6px 12px}
+#street-name{font-size:17px}
+#airport-dist{bottom:calc(145px + env(safe-area-inset-bottom));right:26px;z-index:2}
+#speedo{z-index:1}
+.feed-post{padding:12px;margin:10px 0;border:1px solid rgba(255,255,255,.09);border-radius:10px;background:rgba(255,255,255,.035)}
+.feed-post .meta{font-size:8px;color:rgba(255,255,255,.4);display:flex;justify-content:space-between;margin-bottom:7px}
+.feed-post .text{font-size:10px;line-height:1.7;color:rgba(255,255,255,.86)}
+.feed-post .actions{display:flex;justify-content:space-between;align-items:center;margin-top:9px;font-size:9px;color:rgba(255,255,255,.48)}
+.feed-post .heart{background:transparent;color:#ff7380;padding:4px 8px}
+@media(max-width:820px){
+  #location{left:auto;right:10px;top:calc(54px + env(safe-area-inset-top));bottom:auto;width:auto;max-width:64vw;padding:3px 8px}
+  #street-name{font-size:12px}
+  #airport-dist{right:10px;top:calc(102px + env(safe-area-inset-top));bottom:auto}
+  #speedo{right:10px;top:calc(123px + env(safe-area-inset-top));bottom:auto}
+}
 </style>
 <script type="importmap">
 {
@@ -472,7 +490,7 @@ body.touch #speed-num{font-size:46px}
       <div class="load-status"><span id="load-label">正在初始化世界引擎…</span><span id="load-pct">0%</span></div>
     </div>
     <button id="start-btn" class="hidden">點擊進入香港</button>
-    <div class="load-note">建議使用 Chrome / Edge / Safari 最新版本 · 首次載入需要下載真實地圖資料<br>駕駛：WASD／方向鍵 · 手機：左搖桿＋右側踏板 · 手機：P 或右側金色圖示</div>
+    <div class="load-note">建議使用 Chrome / Edge / Safari 最新版本 · 首次載入需要下載真實地圖資料<br>駕駛：WASD／方向鍵 · F 下車／上車 · 手機：左搖桿＋右側踏板與 F 鍵 · P 開啟黃金手機</div>
   </div>
 
   <!-- 開場字幕 -->
@@ -533,6 +551,7 @@ body.touch #speed-num{font-size:46px}
       <div class="pedal" id="pedal-hand"><b>⟲</b>甩尾</div>
       <div class="pedal" id="pedal-horn"><b>📢</b>喇叭</div>
       <div class="pedal" id="pedal-cam"><b>🎥</b>視角</div>
+      <div class="pedal" id="pedal-enter"><b>F</b>下車</div>
     </div>
   </div>
 
@@ -555,6 +574,7 @@ body.touch #speed-num{font-size:46px}
               <div class="ph-app" data-app="privileges"><div class="ic red">⚔️</div><span>特權</span></div>
               <div class="ph-app" data-app="maps"><div class="ic green">🗺️</div><span>地圖</span></div>
               <div class="ph-app" data-app="store"><div class="ic blue">🛍️</div><span>FLY STORE</span></div>
+              <div class="ph-app" data-app="flylegram"><div class="ic red">📣</div><span>FLYLEgram</span></div>
             </div>
             <div class="ph-dock">
               <div class="ph-app" data-app="camera"><div class="ic dark">📷</div></div>
@@ -585,6 +605,7 @@ body.touch #speed-num{font-size:46px}
                 <button data-w="rain"><b>🌧️</b>紅色暴雨</button>
                 <button data-w="storm"><b>⛈️</b>黑色暴雨雷暴</button>
               </div>
+              <div class="card" style="font-size:8px;color:rgba(255,255,255,.38);line-height:1.7">高程來源：AWS Open Data / Tilezen Terrain Tiles（Terrarium）；網路或 CORS 不可用時使用程序地形備援。</div>
               <div style="height:10px"></div>
             </div>
           </section>
@@ -684,6 +705,26 @@ body.touch #speed-num{font-size:46px}
             <div class="app-body">
               <div class="card" style="font-size:9.5px;color:rgba(255,255,255,.55);line-height:1.8">FLYLE 官方應用商店。下載後圖示會新增至手機主畫面，所有安裝狀態自動保存。</div>
               <div id="store-list"></div>
+            </div>
+          </section>
+
+          <!-- FLYLEgram 社群 -->
+          <section class="app-screen" data-screen="flylegram">
+            <div class="app-head"><button data-back>‹</button><h3>📣 FLYLEgram 全城熱話</h3><small>LIVE FEED</small></div>
+            <div class="app-body"><div class="card" style="font-size:9px;color:rgba(255,255,255,.55);line-height:1.8">巨星日常、城市快訊與粉絲留言。內容為遊戲內虛構動態。</div><div id="flylegram-feed"></div></div>
+          </section>
+
+          <!-- 已安裝：ctOS -->
+          <section class="app-screen" data-screen="ctos">
+            <div class="app-head"><button data-back>‹</button><h3>📡 ctOS 城市駭客</h3><small>SIMULATION</small></div>
+            <div class="app-body">
+              <div class="card" style="font-size:9px;color:rgba(255,255,255,.55);line-height:1.8">虛構城市系統操作（遊戲效果）。訊號優先只調整遊戲車流，不連接真實交通設施。</div>
+              <div class="sec-title">路口與交通</div>
+              <button class="btn" id="ctos-green">🟢 啟動 45 秒訊號優先波</button>
+              <div style="height:8px"></div><button class="btn ghost" id="ctos-bus">🚌 巴士加速測試（10 秒）</button>
+              <div class="sec-title">城市電力模擬</div>
+              <button class="btn danger" id="ctos-blackout">🌑 切換虛構城市停電</button>
+              <div class="card" id="ctos-status" style="font-size:9px;color:rgba(255,255,255,.55);line-height:1.8">系統待命</div>
             </div>
           </section>
 

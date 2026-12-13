@@ -684,6 +684,8 @@ function callTowTruck(carId) {
   towTruck.rotation.y = c.yaw;
   towTruck.visible = true;
   toast(`<b>🚛 平板拖車已出發</b><br>正運送「${CARS[carId].name}」沿當前道路駛近。`, 'good');
+  speakHK('報告特首，平板拖車已出發，正沿道路駛近。');
+  addSocialPost(`公司管理部已派出平板拖車，為 FLYLE 運送「${CARS[carId].name}」。`, '🚛');
   audio.horn();
 }
 function updateTowTruck(dt) {

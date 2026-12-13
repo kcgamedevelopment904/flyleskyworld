@@ -11,27 +11,27 @@ function renderFrame() {
 }
 function updatePhotoCamera(dt) {
   if (!playerCar) return;
-  const c = playerCar;
+  const c = playerCar, pos = G.onFoot && walker ? walker.position : playerCar.pos;
   const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
   const rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
   let target, look, fov;
   if (camUI.mode === 'selfie') {
     const portrait = camera.aspect < 0.82;
     const d = portrait ? 6.4 : 4.8;
-    target = new THREE.Vector3(c.pos.x + fx * d + rx * 0.12, c.pos.y + (portrait ? 2.15 : 1.85), c.pos.z + fz * d + rz * 0.12);
-    look = new THREE.Vector3(c.pos.x - fx * 0.1, c.pos.y + (portrait ? 1.35 : 1.2), c.pos.z - fz * 0.1);
+    target = new THREE.Vector3(pos.x + fx * d + rx * 0.12, pos.y + (portrait ? 2.15 : 1.85), pos.z + fz * d + rz * 0.12);
+    look = new THREE.Vector3(pos.x - fx * 0.1, pos.y + (portrait ? 1.35 : 1.2), pos.z - fz * 0.1);
     fov = (portrait ? 60 : 58) / camUI.zoom;
   } else {
-    target = new THREE.Vector3(c.pos.x - fx * 9 + rx * 3.4, c.pos.y + 4.4, c.pos.z - fz * 9 + rz * 3.4);
-    look = new THREE.Vector3(c.pos.x + fx * 26, c.pos.y + 1.2, c.pos.z + fz * 26);
+    target = new THREE.Vector3(pos.x - fx * 9 + rx * 3.4, pos.y + 4.4, pos.z - fz * 9 + rz * 3.4);
+    look = new THREE.Vector3(pos.x + fx * 26, pos.y + 1.2, pos.z + fz * 26);
     fov = 60 / camUI.zoom;
   }
   camera.position.lerp(target, 1 - Math.exp(-5 * dt));
   camera.lookAt(look);
   camera.fov = fov;
   camera.updateProjectionMatrix();
-  sun.position.set(c.pos.x + skyUniforms.sunDir.value.x * 160, c.pos.y + skyUniforms.sunDir.value.y * 160, c.pos.z + skyUniforms.sunDir.value.z * 160);
-  sun.target.position.set(c.pos.x, c.pos.y, c.pos.z);
+  sun.position.set(pos.x + skyUniforms.sunDir.value.x * 160, pos.y + skyUniforms.sunDir.value.y * 160, pos.z + skyUniforms.sunDir.value.z * 160);
+  sun.target.position.set(pos.x, pos.y, pos.z);
 }
 function animate() {
   requestAnimationFrame(animate);
@@ -99,7 +99,7 @@ function startGame() {
   setTimeout(() => document.body.classList.remove('cinema'), 4200);
   showSubtitle('FLYLE 已就座 · 副駕獅子正望向西貢海灣', 4200);
   setTimeout(() => toast('<b>歡迎來到香港西貢台灣別墅</b><br>三層海景別墅、無邊際泳池與直升機坪已就緒。<br>踩下油門，沿盤山私人車道駛入西貢與全港真實路網。'), 1000);
-  setTimeout(() => toast('💡 <b>P</b> 黃金手機 · <b>C</b> 視角 · <b>Shift</b> 渦輪 · <b>Space</b> 甩尾 · <b>H</b> 喇叭 · <b>R</b> 返回別墅'), 6200);
+  setTimeout(() => toast('💡 <b>F</b> 下車／上車 · <b>P</b> 黃金手機 · <b>C</b> 視角 · <b>Shift</b> 渦輪 · <b>Space</b> 甩尾 · <b>H</b> 喇叭 · <b>R</b> 返回別墅'), 6200);
   saveState();
 }
 async function preloadWorld(onProgress) {
@@ -139,6 +139,7 @@ async function boot() {
   updateClock();
   setInterval(updateClock, 20000);
   renderSettingsUI();
+  setOrigin(VILLA.lat, VILLA.lon);
   audio.enabled = G.audioOn;
   applyQuality();
   buildRain();
@@ -167,13 +168,14 @@ async function boot() {
   $('load-pct').textContent = '100%';
   $('load-label').textContent = '世界已就緒 · 西貢真實路網 · 全球機場資料庫已載入';
   G.ready = true;
+  if (elevationRefreshPending && elevationTiles.size) refreshElevationWorld();
   $('start-btn').classList.remove('hidden');
   $('start-btn').addEventListener('click', startGame);
   updateHUD(0);
   animate();
 }
 window.FLYLE_DEBUG = {
-  G, THREE, terrainHeight, get playerCar() { return playerCar; }, get villaGroup() { return villaGroup; },
+  G, THREE, terrainHeight, get playerCar() { return playerCar; }, get walker() { return walker; }, get demTileCount() { return elevationTiles.size; }, get demSource() { return elevationSource; }, get villaGroup() { return villaGroup; },
   get towState() { return towState; }, updateTowTruck,
   get camera() { return camera; }, get scene() { return scene; }, get renderer() { return renderer; },
   get chunks() { return chunks; }, get driveway() { return drivewaySamples; },

@@ -35,6 +35,8 @@ function openApp(name) {
   if (name === 'radio') renderRadio();
   if (name === 'escort') { /* 靜態 */ }
   if (name === 'drone') { $('drone-toggle').textContent = G.drone ? '收回無人機' : '釋放無人機'; }
+  if (name === 'flylegram') renderFlylegram();
+  if (name === 'ctos') syncCTOS();
 }
 function bindPhoneUI() {
   document.querySelectorAll('[data-app]').forEach(el => {
@@ -97,6 +99,9 @@ function bindPhoneUI() {
   $('summon-escort').addEventListener('click', () => { summonEscort(); togglePhone(false); });
   document.querySelectorAll('#radio-channels button').forEach(b => b.addEventListener('click', () => setRadioChannel(b.dataset.ch)));
   $('drone-toggle').addEventListener('click', () => { G.drone = !G.drone; $('drone-toggle').textContent = G.drone ? '收回無人機' : '釋放無人機'; togglePhone(false); toast(G.drone ? '🚁 無人機已釋放 · 上帝視角俯瞰 1:1 城市' : '🚁 無人機已收回', 'good'); });
+  $('ctos-green').addEventListener('click', () => activateCTOS('green'));
+  $('ctos-bus').addEventListener('click', () => activateCTOS('bus'));
+  $('ctos-blackout').addEventListener('click', () => activateCTOS('blackout'));
   // 世界地圖
   $('wm-close').addEventListener('click', closeWorldMap);
   $('wm-cancel').addEventListener('click', () => { selectedAirport = null; $('wm-info').classList.remove('show'); drawWorldMap(); });
@@ -109,6 +114,7 @@ function bindPhoneUI() {
   const ro = new ResizeObserver(() => { resizeWorldMap(); drawWorldMap(); });
   ro.observe($('world-map'));
   bindPhoneMapPan();
+  setInterval(() => { if (currentApp === 'ctos') syncCTOS(); }, 1000);
 }
 
 // ---------------------------------------------------------------------------
@@ -136,6 +142,7 @@ function renderHoldings() {
       if (G.money < h.p) { toast('⚠️ 黑卡額度不足', 'warn'); return; }
       G.money -= h.p; G.deter = clamp(G.deter + 1, 0, 100); G.stats.deals++;
       toast(`<b>🏢 收購完成</b><br>${h.n} 已併入李氏集團。`, 'good');
+      addSocialPost(`李氏集團完成收購「${h.n}」，財閥版圖再擴張。`, '🏢'); speakHK(`秘書報告，${h.n} 已完成收購。`);
       updateHUD(0); renderHoldings(); saveState(); audio.click();
     });
     el.appendChild(d);
@@ -186,6 +193,9 @@ function launchStrike() {
   strikeCooldown = 12;
   G.stats.strikes++;
   G.deter = clamp(G.deter + 3, 0, 100); G.fame = clamp(G.fame + 1, 0, 100); G.approve = clamp(G.approve - 1, 0, 100);
+  const shockMarket = ({ US: 'NASDAQ', JP: 'Nikkei', GB: 'FTSE', FR: 'FTSE', DE: 'FTSE', CN: 'HSI', SG: 'HSI' })[strikeCountry];
+  const affected = shockMarket && MARKETS.find(m => m.e.includes(shockMarket));
+  if (affected) { affected.p *= 0.92; affected.d -= 8; if (currentApp === 'markets') renderMarkets(); }
   audio.alarm();
   const names = { orbital: '🛰️ 衛星軌道雷射', carrier: '🚢 航母艦隊封鎖', sof: '🎖️ 特種部隊接管', hostile: '💼 惡意收購制裁' };
   const c = playerCar;
@@ -196,6 +206,8 @@ function launchStrike() {
   $('strike-flash').style.opacity = '0.9';
   setTimeout(() => $('strike-flash').style.opacity = '0', 450);
   toast(`<b>${names[strikeOp]}</b><br>目標：${strikeCountry} · 全球直播畫面已鎖定。`, 'warn');
+  addSocialPost(`全球突發：${names[strikeOp]}事件引爆熱議，目標代碼 ${strikeCountry}。`, '🛰️');
+  speakHK('報告特首，衛星軌道武器已鎖定目標，隨時可以發射！');
   showSubtitle(`${names[strikeOp]} · ${strikeCountry} · 任務完成`, 4200);
   renderPrivileges(); updateHUD(0); saveState();
   togglePhone(false);
@@ -277,6 +289,7 @@ function summonPoliceEscort() {
 function fanTour() {
   G.fame = clamp(G.fame + 4, 0, 100); G.approve = clamp(G.approve + 2, 0, 100); G.stats.fans++;
   toast('<b>🎤 全城粉絲狂熱巡演</b><br>西貢、中環、尖沙咀街頭已被應援燈海淹沒。', 'good');
+  addSocialPost('FLYLE 香港巡演點亮西貢、中環與尖沙咀，粉絲應援照刷屏。', '🎤');
   showSubtitle('FLYLE！FLYLE！全球巨星巡演 · 香港站', 5000);
   audio.setRadio('anthem'); G.radioCh = 'anthem'; saveState();
   updateHUD(0);
@@ -428,6 +441,7 @@ function takePhoto() {
     };
     G.photos.unshift(photo);
     if (G.photos.length > 12) G.photos.pop();
+    addSocialPost(`與獅子在${place.city}留下自拍，${photo.street}成為今日打卡熱點。`, '📷');
     renderAlbum(); saveState();
     $('photo-hint').classList.add('show');
     setTimeout(() => $('photo-hint').classList.remove('show'), 2200);
@@ -460,7 +474,8 @@ const STORE_APPS = [
   { id: 'markets', icon: '📈', name: '全球金融操盤', desc: '華爾街、倫敦、東京、香港即時聯動，買賣全球主要指數。', price: 12e8, cls: 'green' },
   { id: 'escort', icon: '🛡️', name: '私人保鑣車隊', desc: '2 輛黑色防彈越野車，自動維持左右編隊全程護航。', price: 8e8, cls: 'dark' },
   { id: 'radio', icon: '🎵', name: '巨星私人電台', desc: 'Web Audio 即時合成 Synthwave、VIP 爵士與世界巡演主題曲。', price: 5e8, cls: 'purple' },
-  { id: 'drone', icon: '🚁', name: '空中支援無人機', desc: '釋放高空偵察無人機，切換自由上帝視角俯瞰 1:1 城市。', price: 15e8, cls: 'blue' }
+  { id: 'drone', icon: '🚁', name: '空中支援無人機', desc: '釋放高空偵察無人機，切換自由上帝視角俯瞰 1:1 城市。', price: 15e8, cls: 'blue' },
+  { id: 'ctos', icon: '📡', name: 'ctOS 城市駭客', desc: '遊戲內模擬車流優先、巴士加速測試與虛構停電效果。', price: 18e8, cls: 'red' }
 ];
 function renderStore() {
   const el = $('store-list');
@@ -483,7 +498,7 @@ function renderStore() {
         p += 12; bar.style.width = p + '%';
         if (p >= 100) {
           clearInterval(timer);
-          G.installed.push(a.id); saveState(); renderStore(); renderHomeApps();
+          G.installed.push(a.id); if (a.id === 'ctos') G.ctos.installed = true; saveState(); renderStore(); renderHomeApps();
           toast(`<b>✅ ${a.name} 已安裝</b><br>圖示已新增至手機主畫面。`, 'good');
           audio.click();
         }
@@ -508,6 +523,48 @@ function renderHomeApps() {
   }
 }
 
+
+function addSocialPost(text, icon = '✨') {
+  G.socialPosts ||= [];
+  G.socialPosts.unshift({ text, icon, likes: Math.floor(rand(2400, 98000)), time: new Date().toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' }) });
+  if (G.socialPosts.length > 30) G.socialPosts.length = 30;
+  if (currentApp === 'flylegram') renderFlylegram();
+  saveState();
+}
+function renderFlylegram() {
+  const el = $('flylegram-feed'); if (!el) return;
+  el.replaceChildren();
+  if (!G.socialPosts?.length) { el.innerHTML = '<div class="card" style="font-size:10px;color:rgba(255,255,255,.5)">尚未有熱門動態；拍照、巡演、收購或體驗城市事件後，熱話會出現在這裡。</div>'; return; }
+  G.socialPosts.forEach((post, i) => {
+    const card = document.createElement('article'); card.className = 'feed-post';
+    const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = `${post.icon || '✨'} FLYLE 官方 · ${post.time || '剛剛'}`;
+    const text = document.createElement('div'); text.className = 'text'; text.textContent = post.text;
+    const actions = document.createElement('div'); actions.className = 'actions';
+    const label = document.createElement('span'); label.textContent = '全城熱話 · 遊戲內動態';
+    const heart = document.createElement('button'); heart.className = 'heart'; heart.textContent = `♥ ${Number(post.likes || 0).toLocaleString()}`;
+    heart.addEventListener('click', () => { G.socialPosts[i].likes = Number(G.socialPosts[i].likes || 0) + 1; renderFlylegram(); saveState(); });
+    actions.append(label, heart); card.append(meta, text, actions); el.appendChild(card);
+  });
+}
+function syncCTOS() {
+  const el = $('ctos-status'); if (!el) return;
+  const now = Date.now(), states = [];
+  if ((G.ctos?.greenWaveUntil || 0) > now) states.push(`訊號優先剩餘 ${Math.ceil((G.ctos.greenWaveUntil-now)/1000)} 秒`);
+  if ((G.ctos?.busBoostUntil || 0) > now) states.push(`巴士測試剩餘 ${Math.ceil((G.ctos.busBoostUntil-now)/1000)} 秒`);
+  if (G.ctos?.blackout) states.push('虛構城市停電效果已啟用');
+  el.textContent = states.length ? states.join(' · ') : '系統待命 · 僅影響遊戲內模擬場景';
+  const b = $('ctos-blackout'); if (b) b.textContent = G.ctos?.blackout ? '💡 恢復虛構城市照明' : '🌑 切換虛構城市停電';
+}
+function activateCTOS(mode) {
+  if (!G.installed.includes('ctos')) { toast('請先在 FLY STORE 安裝 ctOS。', 'warn'); return; }
+  G.ctos ||= { installed: true, blackout: false, greenWaveUntil: 0, busBoostUntil: 0 };
+  if (mode === 'green') { G.ctos.greenWaveUntil = Date.now() + 45000; toast('🟢 遊戲車流訊號優先已啟動 45 秒。', 'good'); }
+  if (mode === 'bus') { G.ctos.busBoostUntil = Date.now() + 10000; toast('🚌 遊戲內巴士加速測試已啟動 10 秒。', 'good'); }
+  if (mode === 'blackout') { G.ctos.blackout = !G.ctos.blackout; updateWeather(0); toast(G.ctos.blackout ? '🌑 虛構城市照明已切換至停電效果。' : '💡 虛構城市照明已恢復。', 'good'); }
+  addSocialPost(`ctOS 城市事件：${mode === 'green' ? '訊號優先波' : mode === 'bus' ? '巴士加速測試' : G.ctos.blackout ? '虛構停電效果' : '城市照明恢復'}。`, '📡');
+  syncCTOS(); audio.click();
+}
+
 // ---------------------------------------------------------------------------
 // 手機地圖
 // ---------------------------------------------------------------------------
@@ -517,8 +574,8 @@ function drawPhoneMap() {
   if (!G.phoneOpen || !playerCar) return;
   const cv = $('phone-map-canvas');
   const W = cv.width, H = cv.height, scale = 0.22;
-  const c = playerCar;
-  const cx = c.pos.x + phoneMapPan.x, cz = c.pos.z + phoneMapPan.z;
+  const c = playerCar, pos = G.onFoot && walker ? walker.position : playerCar.pos, yaw = G.onFoot ? walkYaw : c.yaw;
+  const cx = pos.x + phoneMapPan.x, cz = pos.z + phoneMapPan.z;
   pmCtx.fillStyle = '#081014'; pmCtx.fillRect(0, 0, W, H);
   pmCtx.save(); pmCtx.translate(W / 2, H / 2);
   for (const ch of chunks.values()) {
@@ -542,16 +599,16 @@ function drawPhoneMap() {
     pmCtx.fillStyle = '#fff3cf'; pmCtx.font = '20px sans-serif'; pmCtx.textAlign = 'center';
     pmCtx.fillText('✈', x, z + 7);
   }
-  pmCtx.save(); pmCtx.rotate(c.yaw);
+  pmCtx.save(); pmCtx.rotate(yaw);
   pmCtx.fillStyle = '#e8c26a'; pmCtx.beginPath(); pmCtx.moveTo(0, -12); pmCtx.lineTo(-8, 8); pmCtx.lineTo(0, 4); pmCtx.lineTo(8, 8); pmCtx.closePath(); pmCtx.fill();
   pmCtx.restore();
   pmCtx.restore();
   const info = $('map-gps');
   if (info) {
-    const { lat, lon } = proj.toLatLon(c.pos.x, c.pos.z);
+    const { lat, lon } = proj.toLatLon(pos.x, pos.z);
     info.textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
     $('map-city').textContent = `${placeCache ? placeCache.city : '香港'} · ${placeCache ? placeCache.country : '中國香港'}`;
-    const rs = nearestRoadName(c.pos.x, c.pos.z);
+    const rs = nearestRoadName(pos.x, pos.z);
     $('map-street').textContent = rs ? rs.name : '私人海景車道';
   }
 }

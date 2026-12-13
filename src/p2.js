@@ -565,7 +565,8 @@ function ensureChunk(cx, cz) {
 }
 function updateChunks(dt, force = false) {
   if (!playerCar) return;
-  const pcx = Math.floor(playerCar.pos.x / CHUNK), pcz = Math.floor(playerCar.pos.z / CHUNK);
+  const focus = G.onFoot && typeof walker !== 'undefined' && walker ? walker.position : playerCar.pos;
+  const pcx = Math.floor(focus.x / CHUNK), pcz = Math.floor(focus.z / CHUNK);
   osmRetryTimer -= dt;
   if (osmRetryTimer <= 0) {
     osmRetryTimer = 12;
@@ -884,7 +885,11 @@ function updateTraffic(dt) {
       const pdx = playerCar.pos.x - v.model.position.x, pdz = playerCar.pos.z - v.model.position.z;
       const pd = Math.hypot(pdx, pdz);
       if (pd < 13 && pd > 2) speed = Math.min(speed, pd * 0.9);
-      v.speed = Math.min(v.maxSpeed, v.speed + 5 * dt);
+      const priority = Date.now() < (G.ctos?.greenWaveUntil || 0);
+      const busBoost = v.type === 'bus' && Date.now() < (G.ctos?.busBoostUntil || 0);
+      const cap = v.maxSpeed * (priority ? 1.35 : 1) * (busBoost ? 1.8 : 1);
+      v.speed = Math.min(cap, v.speed + 5 * dt);
+      speed = v.speed;
     }
     v.t += (v.dir * speed * dt) / len;
     if (v.t >= 1) { v.seg = nextSeg(v, v.seg.bx, v.seg.bz); v.t = 0; }
