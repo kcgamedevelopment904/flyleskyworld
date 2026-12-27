@@ -14,6 +14,8 @@ import {
   AIRPORT_BY_CODE, airportLabel, locatePlace, nearestAirport, DEM_TERRAIN_ZOOM, DEM_TERRAIN_URL
 } from './world-map-data.js';
 for (const _a of WORLD_AIRPORTS) AIRPORT_BY_CODE[_a[0]] = _a;
+// Keep the active DEM at high detail even with an older map-data bundle.
+const ACTIVE_DEM_ZOOM = Math.max(15, DEM_TERRAIN_ZOOM);
 
 // ---------------------------------------------------------------------------
 // 基本工具
@@ -518,14 +520,14 @@ function refreshElevationWorld() {
   }
   elevationRefreshPending = false;
 }
-function elevationTileXY(lat, lon, z = DEM_TERRAIN_ZOOM) {
+function elevationTileXY(lat, lon, z = ACTIVE_DEM_ZOOM) {
   const n = 2 ** z, safeLat = clamp(lat, -85.0511, 85.0511);
   const x = Math.floor((lon + 180) / 360 * n);
   const r = safeLat * DEG;
   const y = Math.floor((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n);
   return { x: clamp(x, 0, n - 1), y: clamp(y, 0, n - 1), z, n };
 }
-async function loadElevationTile(x, y, z = DEM_TERRAIN_ZOOM) {
+async function loadElevationTile(x, y, z = ACTIVE_DEM_ZOOM) {
   const key = `${z}/${x}/${y}`;
   if (elevationTiles.has(key)) return elevationTiles.get(key);
   if (elevationPending.has(key)) return elevationPending.get(key);
