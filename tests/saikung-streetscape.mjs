@@ -14,3 +14,11 @@ const townHallSites = saiKungLandmarksForChunk(0, -1, toWorld);
 assert.ok(pierSites.some(s => s.id === 'pier'), 'Sai Kung Pier marker is assigned to its map chunk');
 assert.ok(townHallSites.some(s => s.id === 'town-hall'), 'Sai Kung Town Hall marker is assigned to its map chunk');
 console.log('Sai Kung streetscape tests passed: sidewalks, curbs and landmark chunk placement.');
+
+const windowBuilding = { h: 12, p: [[22,114],[22,114.00012],[22.0001,114.00012],[22.0001,114],[22,114]] };
+const windowProject = (lat,lon)=>({x:lon*100000,z:lat*100000});
+const windows = buildSaiKungWindowPlacements(windowBuilding,windowProject,4,{height:12,maxWindows:50});
+assert.ok(windows.length > 0 && windows.length <= 50, 'mapped mid-rise receives a bounded number of 3D window instances');
+assert.ok(windows.every(w=>Number.isFinite(w.x)&&Number.isFinite(w.y)&&Number.isFinite(w.z)&&Number.isFinite(w.yaw)), 'window transforms are finite');
+assert.ok(windows.every(w=>w.y > 4 && w.y < 16 && w.width > 0 && w.height > 0), 'windows stay within the building height');
+assert.equal(buildSaiKungWindowPlacements(windowBuilding,windowProject,4,{height:2.8}).length,0,'very low structures do not receive upper-floor windows');
