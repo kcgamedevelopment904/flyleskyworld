@@ -889,50 +889,46 @@ body.touch #speed-num{font-size:46px}
   });
 </script>
 <script type="module">
-  // Visible startup watchdog: distinguish a stalled module graph from a
-  // module that loaded but never advanced the game boot sequence.
   const label = document.getElementById('load-label');
   const pct = document.getElementById('load-pct');
   let moduleSettled = false;
-  let watchdogStage = 'module';
-  const watchdog = setTimeout(function () {
-    if (moduleSettled) {
-      if (label) label.textContent = '模組已載入，但遊戲初始化仍未完成。請記下這行文字。';
-    } else {
-      if (label) label.textContent = '診斷：遊戲模組仍未完成載入（已等待 15 秒）。請記下這行文字。';
+  let engineStarted = false;
+
+  const moduleWatchdog = setTimeout(function () {
+    if (!moduleSettled && label) {
+      label.textContent = '啟動診斷：遊戲模組載入超時，請檢查網絡或重新整理。';
+      if (pct) pct.textContent = '載入超時';
     }
-    if (pct && pct.textContent === '0%') pct.textContent = '診斷中';
   }, 15000);
 
-  window.addEventListener('error', function (event) {
-    if (!label) return;
-    if (event && event.message) {
-      label.textContent = '診斷：程式執行錯誤：' + event.message;
+  const startupWatchdog = setTimeout(function () {
+    if (moduleSettled && !engineStarted && label) {
+      label.textContent = '啟動診斷：模組已載入，但啟動函式未能完成呼叫。';
+      if (pct) pct.textContent = '啟動超時';
     }
-  }, true);
+  }, 25000);
 
-  import('./hk-map-3d.js?v=d2aff5f7').then(function () {
-    moduleSettled = true;
-    watchdogStage = 'boot';
-    clearTimeout(watchdog);
-    // If boot() has not moved the progress bar, show a clear second-stage
-    // message rather than leaving the user with an unexplained 0%.
-    setTimeout(function () {
-      if (pct && pct.textContent === '0%' && label) {
-        label.textContent = '診斷：遊戲模組已載入，但初始化尚未回報進度。';
-        pct.textContent = '診斷中';
+  import('./hk-map-3d.js?v=20261227-startup1')
+    .then(function (engine) {
+      moduleSettled = true;
+      clearTimeout(moduleWatchdog);
+      if (!engine || typeof engine.startFLYLE !== 'function') {
+        throw new Error('遊戲引擎缺少 startFLYLE 啟動入口');
       }
-    }, 12000);
-  }).catch(function (error) {
-    moduleSettled = true;
-    clearTimeout(watchdog);
-    console.error('FLYLE MODULE LOAD ERROR', error);
-    if (label) {
-      const detail = error && error.message ? error.message : String(error);
-      label.textContent = '診斷：遊戲模組載入失敗：' + detail;
-    }
-    if (pct) pct.textContent = '載入失敗';
-  });
+      if (label) label.textContent = '模組已載入，正在明確啟動遊戲引擎…';
+      return engine.startFLYLE();
+    })
+    .then(function () {
+      engineStarted = true;
+      clearTimeout(startupWatchdog);
+    })
+    .catch(function (error) {
+      clearTimeout(moduleWatchdog);
+      clearTimeout(startupWatchdog);
+      console.error('FLYLE STARTUP ERROR', error);
+      if (label) label.textContent = '啟動失敗：' + (error && error.message ? error.message : String(error));
+      if (pct) pct.textContent = '載入失敗';
+    });
 </script>
 </body>
 </html>
