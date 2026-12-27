@@ -1141,8 +1141,8 @@ function polygonSelfIntersects(points) {
 function buildingBudgetForArea(lat, lon) {
   const westKowloon = lat >= 22.285 && lat <= 22.345 && lon >= 114.13 && lon <= 114.205;
   const base = G.quality === 'ultra' ? 720 : G.quality === 'high' ? 560 : 360;
-  // Preserve the existing West Kowloon density boost and prioritise Kai Tak
-  // with the same 35% mapped-footprint allowance for Part 1 of East Kowloon.
+  // West Kowloon is a particularly dense urban core; preserve its existing boost.
+  // Prioritise Kai Tak with the same 35% mapped-footprint allowance for Part 1 of East Kowloon.
   return westKowloon ? Math.round(base * 1.35) : eastKowloonBuildingBudget(base, lat, lon);
 }
 function makeBuildingsMesh(buildings) {
