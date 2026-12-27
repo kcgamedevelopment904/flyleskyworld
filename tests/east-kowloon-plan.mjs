@@ -36,4 +36,10 @@ assert.equal(
   nonKaiTak,
   'other East Kowloon parts retain their source ordering until their own phase'
 );
+const boundaryChunkBuildings = [
+  ordinaryTower,
+  { ...kaiTakStadium, p: [[22.31, 114.20], [22.31, 114.201], [22.311, 114.201]] }
+];
+const boundaryOrdered = prioritizeEastKowloonBuildings(boundaryChunkBuildings, 22.30, 114.20);
+assert.equal(boundaryOrdered[0], boundaryChunkBuildings[1], 'Kai Tak footprints remain prioritised in a chunk whose centre lies just outside the envelope');
 console.log('East Kowloon plan tests passed.');
