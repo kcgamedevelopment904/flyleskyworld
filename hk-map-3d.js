@@ -514,6 +514,9 @@ const elevationTiles = new Map(), elevationPending = new Map(), elevationTileFai
 let elevationCenterKey = '', elevationRetryTimer = null, elevationSource = 'procedural fallback · DEM not yet verified', elevationRefreshPending = false;
 function refreshElevationWorld() {
   if (!G.ready || !elevationTiles.size) { elevationRefreshPending = true; return; }
+  // Rebuild the villa and its private driveway first: their height samples must
+  // use the newly loaded DEM rather than the procedural fallback used at boot.
+  if (villaGroup) buildVilla();
   buildTerrain(terrainCenter.x, terrainCenter.z);
   if (typeof chunks !== 'undefined' && typeof disposeChunk === 'function') {
     for (const ch of [...chunks.values()]) disposeChunk(ch);
@@ -592,13 +595,26 @@ async function loadElevationNeighborhood(lat, lon, radius = 3) {
   if (center === elevationCenterKey) return;
   if (elevationRetryTimer) { clearTimeout(elevationRetryTimer); elevationRetryTimer = null; }
   elevationCenterKey = center;
-  const jobs = [];
-  for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
-    const x = t.x + dx, y = t.y + dy;
-    if (x >= 0 && x < t.n && y >= 0 && y < t.n) jobs.push([x, y]);
+  const jobs = [], queued = new Set();
+  // Prioritise every unique tile touched by the villa-to-town drive before
+  // spending requests on the surrounding background neighborhood.
+  for (const [routeLat, routeLon] of SAIKUNG_TERRAIN_ROUTE) {
+    const routeTile = elevationTileXY(routeLat, routeLon);
+    const key = `${routeTile.x}/${routeTile.y}`;
+    if (!queued.has(key)) { queued.add(key); jobs.push([routeTile.x, routeTile.y]); }
   }
-  // Core route tile first; adjacent tiles follow by distance from the origin tile.
-  jobs.sort((a, b) => (Math.abs(a[0] - t.x) + Math.abs(a[1] - t.y)) - (Math.abs(b[0] - t.x) + Math.abs(b[1] - t.y)));
+  const neighborhoodJobs = [];
+  for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
+    const x = t.x + dx, y = t.y + dy, key = `${x}/${y}`;
+    if (x >= 0 && x < t.n && y >= 0 && y < t.n && !queued.has(key)) {
+      queued.add(key); neighborhoodJobs.push([x, y]);
+    }
+  }
+  // Route corridor first; nearby terrain tiles follow from the origin outward.
+  neighborhoodJobs.sort((a, b) =>
+    (Math.abs(a[0] - t.x) + Math.abs(a[1] - t.y)) -
+    (Math.abs(b[0] - t.x) + Math.abs(b[1] - t.y)));
+  jobs.push(...neighborhoodJobs);
   let cursor = 0, loaded = 0, failed = 0;
   const workers = Array.from({ length: Math.min(6, jobs.length) }, async () => {
     while (cursor < jobs.length) {
@@ -609,16 +625,20 @@ async function loadElevationNeighborhood(lat, lon, radius = 3) {
   });
   await Promise.all(workers);
   if (elevationCenterKey !== center) return;
-  const coreLoaded = elevationTiles.has(center);
-  elevationSource = coreLoaded ? 'AWS Terrarium DEM · Sai Kung route covered' :
+  const routeTileKeys = [...new Set(SAIKUNG_TERRAIN_ROUTE.map(([routeLat, routeLon]) => {
+    const routeTile = elevationTileXY(routeLat, routeLon);
+    return `${routeTile.z}/${routeTile.x}/${routeTile.y}`;
+  }))];
+  const routeCovered = routeTileKeys.every(key => elevationTiles.has(key));
+  elevationSource = routeCovered ? 'AWS Terrarium DEM · Sai Kung route covered' :
     loaded > 0 ? 'partial AWS DEM · Sai Kung route using fallback' : 'procedural fallback · Sai Kung route DEM unavailable';
   if (loaded > 0) {
     if ($('load-label') && !G.ready) $('load-label').textContent = coreLoaded ?
-      '西貢別墅至市中心實測高程已載入' : '西貢部分高程已載入；主路線暫用備援地形';
+      routeCovered ? '西貢別墅至市中心實測高程已載入' : '西貢部分高程已載入；主路線暫用備援地形';
     if (G.ready && typeof buildTerrain === 'function') {
       refreshElevationWorld();
-      toast(coreLoaded ? '⛰️ 西貢別墅至市中心實測高程已套用。' :
-        '⛰️ 部分 DEM 已載入；西貢主路線仍使用備援地形。', coreLoaded ? 'good' : 'warn');
+      toast(routeCovered ? '⛰️ 西貢別墅至市中心實測高程已套用。' :
+        '⛰️ 部分 DEM 已載入；西貢主路線仍使用備援地形。', routeCovered ? 'good' : 'warn');
     } else elevationRefreshPending = true;
   }
   if (failed > 0) {
@@ -647,6 +667,7 @@ function getSaiKungDemStatus() {
     failedTileCount: elevationTileFailures.size,
     routeCheckpointCount: SAIKUNG_TERRAIN_ROUTE.length,
     routeTileCount: routeTiles.length,
+    routeCovered: missing.length === 0,
     loadedRouteTiles: loaded,
     pendingRouteTiles: pending,
     missingRouteTiles: missing,
