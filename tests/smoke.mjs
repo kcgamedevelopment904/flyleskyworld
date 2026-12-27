@@ -40,6 +40,11 @@ assert.match(engine, /import \{ eastKowloonBuildingBudget, prioritizeEastKowloon
 assert.match(engine, /westKowloon \? Math\.round\(base \* 1\.35\) : eastKowloonBuildingBudget\(base, lat, lon\)/);
 assert.match(engine, /buildings = prioritizeEastKowloonBuildings\(buildings, chunkGeoCenter\.lat, chunkGeoCenter\.lon\)/);
 assert.match(engine, /const sportsVenue = \['stadium', 'sports_centre', 'sports_hall'\]/);
+assert.match(engine, /const maxLandmarkSpan = majorCivicFootprint \? 520 : 120/);
+assert.match(engine, /osm3k_\$\{bbox\}/);
+assert.match(engine, /const landmark = \(Number\.isFinite\(b\.priority\) && b\.priority >= 60\)/);
+assert.match(engine, /const steps = Math\.max\(1, Math\.ceil\(length \/ 8\)\)/);
+assert.match(engine, /count\+\+;\s*if \(geo\.index\)/);
 assert.match(engine, /way\["leisure"~"\^\(stadium/);
 assert.match(engine, /count\+\+;\s*if \(geo\.index\)/);
 assert.match(engine, /function buildingBudgetForArea\(lat, lon\)/);
