@@ -345,7 +345,21 @@ const audio = {
 // 渲染器 / 場景 / 相機 / 後處理
 // ---------------------------------------------------------------------------
 const canvas = $('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({
+    canvas,
+    // iPad/iPhone: avoid expensive MSAA and preserved back buffers during startup.
+    antialias: !G.touch,
+    powerPreference: G.touch ? 'low-power' : 'high-performance',
+    preserveDrawingBuffer: !G.touch
+  });
+} catch (err) {
+  const label = $('load-label');
+  if (label) label.textContent = '圖像引擎啟動失敗：' + (err && err.message ? err.message : String(err)) + '。請重新載入；如仍失敗，請更新 iPadOS 或改用支援 WebGL 的瀏覽器。';
+  console.error('FLYLE RENDERER INIT ERROR', err);
+  throw err;
+}
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, G.touch ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;

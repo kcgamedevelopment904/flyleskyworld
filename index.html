@@ -867,6 +867,27 @@ body.touch #speed-num{font-size:46px}
   </div>
 </div>
 
+<script>
+  // Catch failures that happen before hk-map-3d.js reaches boot() (for example,
+  // a blocked CDN import or a failed ES module dependency).
+  window.addEventListener('error', function (event) {
+    const label = document.getElementById('load-label');
+    if (!label) return;
+    const target = event.target;
+    if (target && target.tagName === 'SCRIPT') {
+      label.textContent = '遊戲程式載入失敗：模組或網絡資源無法載入。請檢查網絡後重新整理。';
+      return;
+    }
+    if (event.message) label.textContent = '程式錯誤：' + event.message;
+  }, true);
+  window.addEventListener('unhandledrejection', function (event) {
+    const label = document.getElementById('load-label');
+    if (label) {
+      const reason = event.reason;
+      label.textContent = '啟動程序錯誤：' + (reason && reason.message ? reason.message : String(reason));
+    }
+  });
+</script>
 <script type="module" src="./hk-map-3d.js"></script>
 </body>
 </html>
