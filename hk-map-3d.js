@@ -510,7 +510,7 @@ function buildSeaGrid() {
 buildSeaGrid();
 // Optional AWS Terrain Tiles (Terrarium). If offline/CORS-limited, use the seeded fallback below.
 const elevationTiles = new Map(), elevationPending = new Map();
-let elevationCenterKey = '', elevationSource = 'procedural fallback', elevationRefreshPending = false;
+let elevationCenterKey = '', elevationRetryTimer = null, elevationSource = 'procedural fallback', elevationRefreshPending = false;
 function refreshElevationWorld() {
   if (!G.ready || !elevationTiles.size) { elevationRefreshPending = true; return; }
   buildTerrain(terrainCenter.x, terrainCenter.z);
@@ -566,23 +566,41 @@ function sampleElevation(lat, lon) {
   return lerp(lerp(read(x0, y0), read(x1, y0), tx), lerp(read(x0, y1), read(x1, y1), tx), ty);
 }
 async function loadElevationNeighborhood(lat, lon, radius = 2) {
-  const t = elevationTileXY(lat, lon), center = `${t.z}/${t.x}/${t.y}`;
+  const t = elevationTileXY(lat, lon), center = t.z + '/' + t.x + '/' + t.y;
   if (center === elevationCenterKey) return;
+  if (elevationRetryTimer) { clearTimeout(elevationRetryTimer); elevationRetryTimer = null; }
   elevationCenterKey = center;
   const jobs = [];
   for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
     const x = t.x + dx, y = t.y + dy;
-    if (x >= 0 && x < t.n && y >= 0 && y < t.n) jobs.push(loadElevationTile(x, y, t.z));
+    if (x >= 0 && x < t.n && y >= 0 && y < t.n) jobs.push([x, y]);
   }
-  const result = await Promise.allSettled(jobs);
+  let cursor = 0, loaded = 0, failed = 0;
+  const workers = Array.from({ length: Math.min(4, jobs.length) }, async () => {
+    while (cursor < jobs.length) {
+      const job = jobs[cursor++];
+      try { await loadElevationTile(job[0], job[1], t.z); loaded++; }
+      catch (error) { failed++; }
+    }
+  });
+  await Promise.all(workers);
   if (elevationCenterKey !== center) return;
-  if (result.some(r => r.status === 'fulfilled')) {
+  if (loaded > 0) {
     elevationSource = 'AWS Terrarium DEM';
     if ($('load-label') && !G.ready) $('load-label').textContent = '載入全球實測高程瓦片 · 離線時自動使用程序地形';
     if (G.ready && typeof buildTerrain === 'function') {
       refreshElevationWorld();
       toast('⛰️ 全球高程資料已套用；未載入區域以離線地形補足。', 'good');
     } else elevationRefreshPending = true;
+  }
+  if (failed > 0) {
+    elevationRetryTimer = setTimeout(() => {
+      elevationRetryTimer = null;
+      if (elevationCenterKey === center) {
+        elevationCenterKey = '';
+        loadElevationNeighborhood(lat, lon, radius).catch(() => {});
+      }
+    }, 15000);
   }
 }
 function isSea(lat, lon) {
@@ -763,6 +781,14 @@ function chunkKey(cx, cz) { return cx + ',' + cz; }
 // 香港離線資料索引
 // ---------------------------------------------------------------------------
 function inSaikung(lat, lon) { return lat >= BBOX.s && lat <= BBOX.n && lon >= BBOX.w && lon <= BBOX.e; }
+function osmRoadWidth(tags) {
+  const explicit = parseFloat(tags.width);
+  if (Number.isFinite(explicit) && explicit > 0) return clamp(explicit, 3.4, 24);
+  const lanes = parseInt(tags.lanes, 10);
+  if (Number.isFinite(lanes) && lanes > 0) return clamp(lanes * 3.25 + 1.2, 3.4, 24);
+  const defaults = { motorway: 22, trunk: 18, primary: 14, secondary: 11, tertiary: 9, unclassified: 7, residential: 6.2, living_street: 5, service: 4.5, road: 7 };
+  return defaults[tags.highway] || 7;
+}
 function indexRoad(r, isOsm, affected = null) {
   const pts = [];
   for (const [la, lo] of r.p) { const w = proj.toWorld(la, lo); pts.push(w); }
@@ -797,7 +823,7 @@ function indexRoad(r, isOsm, affected = null) {
         if (affected) affected.add(key);
         let ch = hkIndex.get(key);
         if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
-        ch.roads.push({ ax, az, bx, bz, w, name, major: w >= 9, nodeStart: t1 < 1e-7, nodeEnd: t2 > 1 - 1e-7 });
+        ch.roads.push({ ax, az, bx, bz, w, name, major: r.major !== undefined ? r.major : w >= 9, nodeStart: t1 < 1e-7, nodeEnd: t2 > 1 - 1e-7 });
       }
     }
   }
@@ -899,11 +925,14 @@ function makeRoadMesh(segs) {
     // 主要道路：雙黃中心線及兩側白色路緣線，均逐段貼合 DEM 高程。
     if (s.major && len > 6) {
       const steps = Math.max(1, Math.ceil(len / 8));
-      for (const off of [-0.16, 0.16]) for (let i = 0; i < steps; i++) {
-        const t0 = i / steps, t1 = (i + 1) / steps;
-        const x0 = lerp(s.ax, s.bx, t0) + nx * off, z0 = lerp(s.az, s.bz, t0) + nz * off;
-        const x1 = lerp(s.ax, s.bx, t1) + nx * off, z1 = lerp(s.az, s.bz, t1) + nz * off;
-        addGroundQuad(yPos, yIdx, x0 - ex * 0.055, z0 - ez * 0.055, x1 + ex * 0.055, z1 + ez * 0.055, 0.085, 0.055);
+      // Hong Kong road centre lines use white broken markings, not double-yellow centre lines.
+      const dashSpacing = 9, dashLength = 3.6;
+      for (let d = 0; d < len; d += dashSpacing) {
+        const t0 = d / len, t1 = Math.min(1, (d + dashLength) / len);
+        if (t1 <= t0) continue;
+        const x0 = lerp(s.ax, s.bx, t0), z0 = lerp(s.az, s.bz, t0);
+        const x1 = lerp(s.ax, s.bx, t1), z1 = lerp(s.az, s.bz, t1);
+        addGroundQuad(wPos, wIdx, x0, z0, x1, z1, 0.095, 0.07);
       }
       for (const side of [-1, 1]) {
         const edgeOffset = Math.max(0.25, hw - 0.28) * side;
@@ -1557,8 +1586,8 @@ function applyOSM(data) {
     if (!el.geometry || el.geometry.length < 2) continue;
     const pts = el.geometry.map(p => [p.lat, p.lon]);
     if (t.highway) {
-      const w = parseFloat(t.width) || (t.highway === 'primary' ? 14 : t.highway === 'secondary' ? 11 : 7);
-      const r = { p: pts, w, z: t['name:zh-Hant'] || t['name:zh'] || t.name || '街道', n: t.name || 'Street' };
+      const w = osmRoadWidth(t);
+      const r = { p: pts, w, z: t['name:zh-Hant'] || t['name:zh'] || t.name || '街道', n: t.name || 'Street', major: /^(motorway|trunk|primary|secondary|tertiary)$/.test(t.highway) };
       indexRoad(r, true, affected);
     } else if (t.building && t.building !== 'no') {
       if (!isClosedOSMArea(pts)) { if (featureId) osmFeatureIds.add(featureId); continue; }

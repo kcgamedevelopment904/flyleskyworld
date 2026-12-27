@@ -41,6 +41,14 @@ function chunkKey(cx, cz) { return cx + ',' + cz; }
 // 香港離線資料索引
 // ---------------------------------------------------------------------------
 function inSaikung(lat, lon) { return lat >= BBOX.s && lat <= BBOX.n && lon >= BBOX.w && lon <= BBOX.e; }
+function osmRoadWidth(tags) {
+  const explicit = parseFloat(tags.width);
+  if (Number.isFinite(explicit) && explicit > 0) return clamp(explicit, 3.4, 24);
+  const lanes = parseInt(tags.lanes, 10);
+  if (Number.isFinite(lanes) && lanes > 0) return clamp(lanes * 3.25 + 1.2, 3.4, 24);
+  const defaults = { motorway: 22, trunk: 18, primary: 14, secondary: 11, tertiary: 9, unclassified: 7, residential: 6.2, living_street: 5, service: 4.5, road: 7 };
+  return defaults[tags.highway] || 7;
+}
 function indexRoad(r, isOsm, affected = null) {
   const pts = [];
   for (const [la, lo] of r.p) { const w = proj.toWorld(la, lo); pts.push(w); }
@@ -60,7 +68,7 @@ function indexRoad(r, isOsm, affected = null) {
       if (affected) affected.add(key);
       let ch = hkIndex.get(key);
       if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
-      ch.roads.push({ ax, az, bx, bz, w, name, major: w >= 9 });
+      ch.roads.push({ ax, az, bx, bz, w, name, major: r.major !== undefined ? r.major : w >= 9 });
     }
   }
 }
@@ -158,11 +166,14 @@ function makeRoadMesh(segs) {
     // Major roads: double yellow centre lines and white edge lines, sampled against DEM.
     if (s.major && len > 6) {
       const steps = Math.max(1, Math.ceil(len / 8));
-      for (const off of [-0.16, 0.16]) for (let i = 0; i < steps; i++) {
-        const t0 = i / steps, t1 = (i + 1) / steps;
-        const x0 = lerp(s.ax, s.bx, t0) + nx * off, z0 = lerp(s.az, s.bz, t0) + nz * off;
-        const x1 = lerp(s.ax, s.bx, t1) + nx * off, z1 = lerp(s.az, s.bz, t1) + nz * off;
-        addGroundQuad(yPos, yIdx, x0 - ex * 0.055, z0 - ez * 0.055, x1 + ex * 0.055, z1 + ez * 0.055, 0.085, 0.055);
+      // Hong Kong road centre lines use white broken markings, not double-yellow centre lines.
+      const dashSpacing = 9, dashLength = 3.6;
+      for (let d = 0; d < len; d += dashSpacing) {
+        const t0 = d / len, t1 = Math.min(1, (d + dashLength) / len);
+        if (t1 <= t0) continue;
+        const x0 = lerp(s.ax, s.bx, t0), z0 = lerp(s.az, s.bz, t0);
+        const x1 = lerp(s.ax, s.bx, t1), z1 = lerp(s.az, s.bz, t1);
+        addGroundQuad(wPos, wIdx, x0, z0, x1, z1, 0.095, 0.07);
       }
       for (const side of [-1, 1]) {
         const edgeOffset = Math.max(0.25, hw - 0.28) * side;
@@ -708,8 +719,8 @@ function applyOSM(cx, cz, data) {
     const t = el.tags || {};
     if (t.highway) {
       const pts = el.geometry.map(p => [p.lat, p.lon]);
-      const w = parseFloat(t.width) || (t.highway === 'primary' ? 14 : t.highway === 'secondary' ? 11 : 7);
-      const r = { p: pts, w, z: t['name:zh-Hant'] || t['name:zh'] || t.name || '街道', n: t.name || 'Street' };
+      const w = osmRoadWidth(t);
+      const r = { p: pts, w, z: t['name:zh-Hant'] || t['name:zh'] || t.name || '街道', n: t.name || 'Street', major: /^(motorway|trunk|primary|secondary|tertiary)$/.test(t.highway) };
       indexRoad(r, true, affected);
     } else if (t.building) {
       const pts = el.geometry.map(p => [p.lat, p.lon]);
