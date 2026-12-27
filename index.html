@@ -458,6 +458,14 @@ body.touch #speed-num{font-size:46px}
 .feed-post .text{font-size:10px;line-height:1.7;color:rgba(255,255,255,.86)}
 .feed-post .actions{display:flex;justify-content:space-between;align-items:center;margin-top:9px;font-size:9px;color:rgba(255,255,255,.48)}
 .feed-post .heart{background:transparent;color:#ff7380;padding:4px 8px}
+.map-credits{padding:0;overflow:hidden;user-select:text;-webkit-user-select:text}
+.map-credits summary{list-style:none;cursor:pointer;padding:12px 13px;color:var(--gold3);font-size:10px;letter-spacing:.08em;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.map-credits summary::-webkit-details-marker{display:none}
+.map-credits summary:after{content:"＋";color:var(--gold);font-size:13px}
+.map-credits[open] summary:after{content:"−"}
+.map-credits .credits-body{padding:0 13px 13px;color:rgba(255,255,255,.62);font-size:8.5px;line-height:1.8;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.map-credits .credits-body p+p{margin-top:8px}
+.map-credits a{color:var(--gold3);text-decoration:underline;text-underline-offset:2px}
 @media(max-width:820px){
   #location{left:auto;right:10px;top:calc(54px + env(safe-area-inset-top));bottom:auto;width:auto;max-width:64vw;padding:3px 8px}
   #street-name{font-size:12px}
@@ -606,6 +614,15 @@ body.touch #speed-num{font-size:46px}
                 <button data-w="storm"><b>⛈️</b>黑色暴雨雷暴</button>
               </div>
               <div class="card" style="font-size:8px;color:rgba(255,255,255,.38);line-height:1.7">高程來源：AWS Open Data / Tilezen Terrain Tiles（Terrarium）；網路或 CORS 不可用時使用程序地形備援。</div>
+              <details class="card map-credits">
+                <summary>🗺️ Map data / 資料來源與 Credits</summary>
+                <div class="credits-body">
+                  <p>Map data © Government of the HKSAR: Lands, Transport, Buildings, Highways, Planning, Civil Engineering and Development, Drainage Services and Housing Departments, with the Hong Kong Housing Authority, the Hong Kong Housing Society and MTR Corporation, via DATA.GOV.HK and the CSDI Portal. Terrain round Hong Kong: Copernicus DEM GLO-30 © DLR/Airbus, provided under Copernicus by the European Union and ESA. Land cover: ESA WorldCover 2021 (CC BY 4.0). Tree heights: Meta and World Resources Institute (CC BY 4.0). 1988: Landsat 5 courtesy of the U.S. Geological Survey; World Settlement Footprint Evolution, DLR (CC BY 4.0)</p>
+                  <p>街道、高低同樓宇外形嚟自地圖資料；樓宇外貌由程式生成，舖頭同人物都係虛構。分區界線淨係大概。</p>
+                  <p>Streets, heights and outlines come from map data. What buildings look like is generated, and shops and people are invented. District edges are approximate.</p>
+                  <p>目前網頁版即時道路／樓宇／水域層以 OpenStreetMap 資料為主，經 2 公里網格分塊載入；地形載入 AWS Terrain Tiles（Terrarium），失敗時使用程序地形。© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · ODbL 1.0。</p>
+                </div>
+              </details>
               <div style="height:10px"></div>
             </div>
           </section>

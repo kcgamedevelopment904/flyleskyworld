@@ -709,9 +709,10 @@ function buildPuddles() {
 }
 
 // ===========================================================================
-// Part 2 · 800m 分塊串流、真實路網／建築、AI 交通、行人
+// Part 2 · 2km 地圖資料瓦片 + 800m 可視分塊串流、真實路網／建築
 // ===========================================================================
 const CHUNK = 800;
+const OSM_TILE_SIZE = 2000;
 const chunks = new Map();
 const roadSegs = [];
 const busStopsWorld = [];
@@ -721,7 +722,11 @@ let buildCooldown = 0;
 let osmActive = 0;
 let osmAttempts = new Map();
 let osmSuccess = new Set();
+const osmPending = new Set();
 let osmRetryTimer = 0;
+const osmTileData = new Map();
+const osmFeatureIds = new Set();
+const MAX_OSM_TILE_DATA = 48;
 
 let facadeTex = null;
 const MAT = {
@@ -820,6 +825,8 @@ function reindexWorld() {
       ch.green.push(p);
     }
   }
+  osmFeatureIds.clear();
+  for (const tile of osmTileData.values()) applyOSM(tile);
 }
 
 // ---------------------------------------------------------------------------
@@ -966,26 +973,43 @@ function makeBuildingsMesh(buildings) {
   const geos = [];
   let count = 0;
   for (const b of buildings) {
-    if (count++ > 240 || !b.p || b.p.length < 3) continue;
+    if (count++ > 340 || !b.p || b.p.length < 3) continue;
     const c = b.p.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);
     const cla = c[0] / b.p.length, clo = c[1] / b.p.length;
     const cw = proj.toWorld(cla, clo);
-    const base = terrainHeight(cw.x, cw.z) - 1.2;
+    const base = terrainHeight(cw.x, cw.z) - 0.15;
     let h = clamp(b.h || 6, 2.8, 150);
     if (Math.hypot(cw.x, cw.z) < 800) h = Math.min(h, 10);
-    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    const footprint = [];
     for (const p of b.p) {
       const w = proj.toWorld(p[0], p[1]);
-      minX = Math.min(minX, w.x); maxX = Math.max(maxX, w.x);
-      minZ = Math.min(minZ, w.z); maxZ = Math.max(maxZ, w.z);
+      const q = { x: w.x - cw.x, y: -(w.z - cw.z) };
+      const last = footprint[footprint.length - 1];
+      if (!last || Math.hypot(last.x - q.x, last.y - q.y) > 0.15) footprint.push(q);
     }
-    const bw = Math.min(46, Math.max(3.5, maxX - minX)), bd = Math.min(46, Math.max(3.5, maxZ - minZ));
+    if (footprint.length > 2 && Math.hypot(footprint[0].x - footprint.at(-1).x, footprint[0].y - footprint.at(-1).y) < 0.15) footprint.pop();
+    if (footprint.length < 3) continue;
+    if (footprint.length > 72) {
+      const source = footprint.slice(), reduced = [];
+      for (let i = 0; i < 71; i++) reduced.push(source[Math.round(i * (source.length - 1) / 71)]);
+      reduced.push(source[source.length - 1]);
+      footprint.length = 0;
+      footprint.push(...reduced);
+    }
+    const spanX = Math.max(...footprint.map(p => p.x)) - Math.min(...footprint.map(p => p.x));
+    const spanZ = Math.max(...footprint.map(p => p.y)) - Math.min(...footprint.map(p => p.y));
+    if (spanX < 2.2 || spanZ < 2.2 || spanX > 180 || spanZ > 180) continue;
     const shape = new THREE.Shape();
-    shape.moveTo(-bw / 2, -bd / 2); shape.lineTo(bw / 2, -bd / 2);
-    shape.lineTo(bw / 2, bd / 2); shape.lineTo(-bw / 2, bd / 2); shape.closePath();
+    shape.moveTo(footprint[0].x, footprint[0].y);
+    for (let i = 1; i < footprint.length; i++) shape.lineTo(footprint[i].x, footprint[i].y);
+    shape.closePath();
     let geo;
-    try { geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, steps: 1 }); } catch (e) { continue; }
-    geo.translate(cw.x, base, cw.z);
+    try {
+      geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, steps: 1, curveSegments: 1 });
+      geo.rotateX(-Math.PI / 2);
+      geo.translate(cw.x, base, cw.z);
+      geo.computeVertexNormals();
+    } catch (e) { continue; }
     if (geo.index) geo = geo.toNonIndexed();
     const col = BUILDING_COLORS[b.t] || BUILDING_COLORS.default;
     const n = geo.attributes.position.count;
@@ -1311,7 +1335,7 @@ function updateChunks(dt, force = false) {
 }
 
 // ---------------------------------------------------------------------------
-// OpenStreetMap Overpass 即時街景（多鏡像 + IndexedDB 快取）
+// OpenStreetMap Overpass 即時街景（2km 網格資料瓦片 + 多鏡像 + IndexedDB）
 // ---------------------------------------------------------------------------
 const OSM_MIRRORS = [
   'https://overpass-api.de/api/interpreter',
@@ -1324,7 +1348,7 @@ function openIDB() {
   if (idbPromise) return idbPromise;
   idbPromise = new Promise((resolve) => {
     try {
-      const req = indexedDB.open('flyle-osm', 1);
+      const req = indexedDB.open('flyle-map-tiles-v2', 1);
       req.onupgradeneeded = () => { req.result.createObjectStore('tiles'); };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
@@ -1342,26 +1366,43 @@ async function idbPut(key, val) {
   const db = await openIDB(); if (!db) return;
   try { db.transaction('tiles', 'readwrite').objectStore('tiles').put(val, key); } catch (e) {}
 }
-function queueOSM(cx, cz, lat, lon) {
-  const key = 'osm_' + cx + ',' + cz;
+function rememberOSMTile(key, data) {
+  osmTileData.delete(key);
+  osmTileData.set(key, data);
+  while (osmTileData.size > MAX_OSM_TILE_DATA) {
+    const oldest = osmTileData.keys().next().value;
+    osmTileData.delete(oldest);
+    osmSuccess.delete(oldest);
+    osmAttempts.delete(oldest);
+  }
+}
+function queueOSM(cx, cz) {
+  const wx = cx * CHUNK + CHUNK / 2, wz = cz * CHUNK + CHUNK / 2;
+  const tx = Math.floor(wx / OSM_TILE_SIZE), tz = Math.floor(wz / OSM_TILE_SIZE);
+  const p0 = proj.toLatLon(tx * OSM_TILE_SIZE, tz * OSM_TILE_SIZE);
+  const p1 = proj.toLatLon((tx + 1) * OSM_TILE_SIZE, (tz + 1) * OSM_TILE_SIZE);
+  const bounds = [Math.min(p0.lat, p1.lat), Math.min(p0.lon, p1.lon), Math.max(p0.lat, p1.lat), Math.max(p0.lon, p1.lon)];
+  const bbox = bounds.map(v => v.toFixed(6)).join(',');
+  const key = `osm2k_${bbox}`;
   const previous = osmAttempts.get(key);
-  if (osmSuccess.has(key) || osmActive >= 2 || (previous && Date.now() < previous.retryAt)) return;
+  if (osmSuccess.has(key) || osmPending.has(key) || osmActive >= 2 || (previous && Date.now() < previous.retryAt)) return;
   const attempt = (previous?.attempt || 0) + 1;
   osmAttempts.set(key, { attempt, retryAt: Date.now() + 8000 });
+  osmPending.add(key);
   osmActive++;
   (async () => {
     let data = null, succeeded = false;
     try {
       data = await idbGet(key);
       if (!data) {
-        const d = 0.0042;
-        const bbox = [lat - d, lon - d, lat + d, lon + d].map(v => v.toFixed(5)).join(',');
-        const q = `[out:json][timeout:20];(way["highway"](${bbox});way["building"](${bbox});way["natural"="water"](${bbox});way["landuse"~"forest|park|grass|recreation_ground"](${bbox});node["highway"="bus_stop"](${bbox}););out geom;`;
-        for (const m of OSM_MIRRORS) {
+        const q = `[out:json][timeout:18];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|living_street|road)$"](${bbox});way["building"](${bbox});way["natural"="water"](${bbox});way["waterway"="riverbank"](${bbox});way["landuse"~"^(forest|grass|meadow|recreation_ground|village_green)$"](${bbox});way["leisure"~"^(park|garden|nature_reserve)$"](${bbox});node["highway"="bus_stop"](${bbox});node["public_transport"="platform"](${bbox}););out body geom;`;
+        const firstMirror = (Math.abs(tx * 31 + tz * 17) + attempt - 1) % OSM_MIRRORS.length;
+        for (let i = 0; i < OSM_MIRRORS.length; i++) {
+          const m = OSM_MIRRORS[(firstMirror + i) % OSM_MIRRORS.length];
           let timer = null;
           try {
             const ctl = new AbortController();
-            timer = setTimeout(() => ctl.abort(), 5500);
+            timer = setTimeout(() => ctl.abort(), 9000);
             const res = await fetch(m, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
             if (!res.ok) continue;
             const j = await res.json();
@@ -1373,7 +1414,8 @@ function queueOSM(cx, cz, lat, lon) {
       if (data && Array.isArray(data.elements)) {
         succeeded = true;
         osmSuccess.add(key);
-        applyOSM(cx, cz, data);
+        rememberOSMTile(key, data);
+        applyOSM(data);
       }
     } catch (e) { /* 保留離線保底路網，稍後自動重試 */ }
     finally {
@@ -1381,22 +1423,34 @@ function queueOSM(cx, cz, lat, lon) {
         const delay = Math.min(90000, 8000 * (2 ** Math.min(attempt - 1, 4)));
         osmAttempts.set(key, { attempt, retryAt: Date.now() + delay });
       }
+      osmPending.delete(key);
       osmActive--;
     }
   })();
 }
-function applyOSM(cx, cz, data) {
+function applyOSM(data) {
+  if (!data || !Array.isArray(data.elements)) return;
   const affected = new Set();
   for (const el of data.elements) {
-    if (!el.geometry || el.geometry.length < 2) continue;
     const t = el.tags || {};
+    const featureId = el.id == null ? '' : `${el.type || 'way'}:${el.id}`;
+    if (featureId && osmFeatureIds.has(featureId)) continue;
+    if (el.type === 'node' && (t.highway === 'bus_stop' || t.public_transport === 'platform') && Number.isFinite(el.lat) && Number.isFinite(el.lon)) {
+      const w = proj.toWorld(el.lat, el.lon), key = chunkKey(Math.floor(w.x / CHUNK), Math.floor(w.z / CHUNK));
+      let ch = hkIndex.get(key);
+      if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
+      ch.busStops.push({ lat: el.lat, lon: el.lon, x: w.x, z: w.z, n: t['name:zh-Hant'] || t['name:zh'] || t.name || '巴士站', r: t.ref || t.route_ref || '', o: 'OSM' });
+      affected.add(key);
+      if (featureId) osmFeatureIds.add(featureId);
+      continue;
+    }
+    if (!el.geometry || el.geometry.length < 2) continue;
+    const pts = el.geometry.map(p => [p.lat, p.lon]);
     if (t.highway) {
-      const pts = el.geometry.map(p => [p.lat, p.lon]);
       const w = parseFloat(t.width) || (t.highway === 'primary' ? 14 : t.highway === 'secondary' ? 11 : 7);
       const r = { p: pts, w, z: t['name:zh-Hant'] || t['name:zh'] || t.name || '街道', n: t.name || 'Street' };
       indexRoad(r, true, affected);
     } else if (t.building) {
-      const pts = el.geometry.map(p => [p.lat, p.lon]);
       const lv = parseFloat(t['building:levels']) || 2;
       const b = { p: pts, h: lv * 3.2, t: t.building === 'commercial' ? 'commercial' : 'residential' };
       const c = pts.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);
@@ -1406,18 +1460,25 @@ function applyOSM(cx, cz, data) {
       let ch = hkIndex.get(key);
       if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
       ch.buildings.push(b);
-    } else if (t.natural === 'water' || t.water) {
-      const pts = el.geometry.map(p => [p.lat, p.lon]);
+    } else if (t.natural === 'water' || t.water || t.waterway === 'riverbank') {
       const w = proj.toWorld(pts[0][0], pts[0][1]);
       const key = chunkKey(Math.floor(w.x / CHUNK), Math.floor(w.z / CHUNK));
       affected.add(key);
       let ch = hkIndex.get(key);
       if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
       ch.water.push({ p: pts });
+      affected.add(key);
+    } else if (['forest', 'grass', 'meadow', 'recreation_ground', 'village_green'].includes(t.landuse) || ['park', 'garden', 'nature_reserve'].includes(t.leisure)) {
+      const w = proj.toWorld(pts[0][0], pts[0][1]);
+      const key = chunkKey(Math.floor(w.x / CHUNK), Math.floor(w.z / CHUNK));
+      let ch = hkIndex.get(key);
+      if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
+      ch.green.push({ p: pts });
+      affected.add(key);
     }
+    if (featureId) osmFeatureIds.add(featureId);
   }
-  if (data.elements.length) {
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) affected.add(chunkKey(cx + dx, cz + dz));
+  if (affected.size) {
     for (const key of affected) {
       const ch = chunks.get(key);
       if (ch) disposeChunk(ch);
@@ -1426,7 +1487,7 @@ function applyOSM(cx, cz, data) {
       const pcx = Math.floor(playerCar.pos.x / CHUNK), pcz = Math.floor(playerCar.pos.z / CHUNK);
       for (const key of affected) {
         const [tx, tz] = key.split(',').map(Number);
-        if (Math.abs(tx - pcx) <= 2 && Math.abs(tz - pcz) <= 2) ensureChunk(tx, tz);
+        if (Math.abs(tx - pcx) <= 3 && Math.abs(tz - pcz) <= 3) ensureChunk(tx, tz);
       }
     }
   }
