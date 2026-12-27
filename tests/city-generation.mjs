@@ -26,3 +26,7 @@ for (const building of first) {
   assert.ok(xs.every(Number.isFinite) && zs.every(Number.isFinite), 'footprint coordinates are finite');
 }
 console.log('City generation checks passed: deterministic, bounded, valid footprints, and chunk-specific layouts.');
+
+import { projectBuildingFootprint } from '../src/building-footprints.js';
+const footprintCheck = projectBuildingFootprint({ p: [[22,114],[22,114.001],[22.001,114.001],[22.001,114],[22,114]] }, (lat,lon)=>({x:lon*100,z:lat*100}));
+assert.ok(footprintCheck && footprintCheck.points.length===4, 'mapped Sai Kung building outline is retained');
