@@ -36,7 +36,11 @@ assert.match(engine, /Hong Kong road centre lines use white broken markings/);
 assert.match(p2, /Hong Kong road centre lines use white broken markings/);
 assert.match(engine, /major: r\.major !== undefined \? r\.major : w >= 9/);
 assert.match(p2, /major: r\.major !== undefined \? r\.major : w >= 9/);
-assert.match(engine, /buildingBudget = G\.quality === 'ultra' \? 720 : G\.quality === 'high' \? 560 : 360/);
+assert.match(engine, /function buildingBudgetForArea\(lat, lon\)/);
+assert.match(engine, /westKowloon \? Math\.round\(base \* 1\.35\) : base/);
+assert.match(engine, /const buildingBudget = buildingBudgetForArea\(cla, clo\)/);
+assert.match(p2, /inWestKowloon \? Math\.round\(baseBudget \* 1\.5\) : baseBudget/);
+assert.match(engine, /West Kowloon is a particularly dense urban core/); // West Kowloon building density budget
 assert.doesNotMatch(engine, /Math\.hypot\(cw\.x, cw\.z\) < 800\) h = Math\.min\(h, 10\)/);
 assert.match(engine, /taggedHeight/);
 assert.match(engine, /building:levels/);
