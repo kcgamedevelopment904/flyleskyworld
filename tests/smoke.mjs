@@ -67,7 +67,7 @@ assert.match(engine, /G\.quality === 'ultra' \? 224 : 160\) : \(G\.quality === '
 
 assert.match(engine, /elevationTileFailures = new Map\(\)/, 'DEM failures are retained for diagnostics');
 assert.match(engine, /const routeCovered = routeTileKeys\.every\(key => elevationTiles\.has\(key\)\)/, 'DEM source confirms every villa-to-town route tile is loaded');
-assert.match(engine, /jobs\.sort\(\(a, b\)/, 'DEM loads the villa-to-town core tile first');
+assert.match(engine, /neighborhoodJobs\.sort\(\(a, b\)/, 'background DEM tiles are sorted after route-priority tiles');
 assert.match(engine, /function getSaiKungDemStatus\(\)/, 'Sai Kung route DEM status is inspectable at runtime');
 assert.match(engine, /get demStatus\(\) \{ return getSaiKungDemStatus\(\); \}/, 'debug API exposes Sai Kung DEM route status');
 assert.match(engine, /const SAIKUNG_TERRAIN_ROUTE = \[/, 'villa-to-town OSM corridor checkpoints are defined');
