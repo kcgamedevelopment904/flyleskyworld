@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { eastKowloonBuildingBudget, prioritizeEastKowloonBuildings } from './src/east-kowloon-plan.js';
 import { generateProceduralBuildings } from './src/city-generation.js';
+import { projectBuildingFootprint } from './src/building-footprints.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -1211,14 +1212,19 @@ function makeBuildingsMesh(buildings) {
     }
     if (spanX < 2.2 || spanZ < 2.2 || spanX > maxLandmarkSpan || spanZ > maxLandmarkSpan || Math.abs(area2) < 8 || Math.abs(area2) > maxLandmarkArea2 || polygonSelfIntersects(footprint)) continue;
     const shape = new THREE.Shape();
-    shape.moveTo(footprint[0].x, footprint[0].y);
-    for (let i = 1; i < footprint.length; i++) shape.lineTo(footprint[i].x, footprint[i].y);
-    shape.closePath();
+    const saiKungFootprint = inSaikung(cla, clo) ? projectBuildingFootprint(b, (lat, lon) => proj.toWorld(lat, lon)) : null;
+    if (saiKungFootprint) {
+      shape.moveTo(saiKungFootprint.points[0].x, saiKungFootprint.points[0].y);
+      for (let i = 1; i < saiKungFootprint.points.length; i++) shape.lineTo(saiKungFootprint.points[i].x, saiKungFootprint.points[i].y);
+      shape.closePath();
+    } else {
+      shape.moveTo(-bw / 2, -bd / 2); shape.lineTo(bw / 2, -bd / 2);
+      shape.lineTo(bw / 2, bd / 2); shape.lineTo(-bw / 2, bd / 2); shape.closePath();
+    }
     let geo;
-    try {
-      geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, steps: 1, curveSegments: 1 });
-      geo.rotateX(-Math.PI / 2);
-      geo.translate(cw.x, base, cw.z);
+    try { geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, steps: 1 }); } catch (e) { continue; }
+    if (saiKungFootprint) geo.rotateX(-Math.PI / 2);
+    geo.translate(cw.x, base, cw.z);
       geo.computeVertexNormals();
     } catch (e) { continue; }
     count++;
