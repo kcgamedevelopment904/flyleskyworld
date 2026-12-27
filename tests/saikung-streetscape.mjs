@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { buildSaiKungSidewalks, saiKungLandmarksForChunk } from '../src/saikung-streetscape.js';
+const center = { x: 0, z: 0 };
+const nearby = { ax: -30, az: 0, bx: 30, bz: 0, w: 6 };
+const paths = buildSaiKungSidewalks([nearby], center);
+assert.equal(paths.length, 2, 'both sides of a suitable Sai Kung street receive sidewalks');
+assert.ok(paths.every(p => Math.abs(p.az) > nearby.w / 2 && p.halfWidth === 0.62), 'sidewalks sit outside the carriageway');
+assert.ok(paths.every(p => Math.abs(p.curbAz) > Math.abs(p.az)), 'curbs sit at the outside edge');
+assert.equal(buildSaiKungSidewalks([{ ...nearby, w: 4 }], center).length, 0, 'narrow roads are not forced to have sidewalks');
+assert.equal(buildSaiKungSidewalks([{ ...nearby, ax: 900, bx: 960 }], center).length, 0, 'sidewalks stay limited to the town-centre radius');
+const toWorld = (lat, lon) => ({ x: (lon - 114.2705) * 100000, z: -(lat - 22.3814) * 100000 });
+const sites = saiKungLandmarksForChunk(0, 0, toWorld);
+assert.ok(sites.some(s => s.id === 'pier'), 'Sai Kung Pier marker is assigned to its map chunk');
+assert.ok(sites.some(s => s.id === 'town-hall'), 'Sai Kung Town Hall marker is assigned to its map chunk');
+console.log('Sai Kung streetscape tests passed: sidewalks, curbs and landmark chunk placement.');
