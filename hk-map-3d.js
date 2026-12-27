@@ -1689,14 +1689,15 @@ function applyOSM(data) {
       pts.pop();
       const levels = parseFloat(t['building:levels']);
       const taggedHeight = parseFloat(String(t.height || '').replace(/[^0-9.]/g, ''));
-      const sportsVenue = ['stadium', 'sports_centre', 'sports_hall'].includes(t.leisure) || ['stadium', 'sports_centre'].includes(t.building);
+      const sportsVenue = ['stadium', 'sports_centre', 'sports_hall'].includes(t.leisure) || ['stadium', 'sports_centre', 'sports_hall', 'grandstand'].includes(t.building);
       const publicFacility = ['hospital', 'university', 'place_of_worship'].includes(t.amenity);
       const defaultHeight = sportsVenue ? 22 : t.amenity === 'hospital' ? 28 : t.building === 'hotel' ? 36 :
         (t.building === 'commercial' || t.building === 'office') ? 18 :
         (t.building === 'industrial' || t.building === 'warehouse') ? 10 :
         (t.amenity === 'school' || t.building === 'school') ? 12 : 9.75;
       const floors = Number.isFinite(levels) && levels > 0 ? levels : Math.max(2, Math.round(defaultHeight / 3.25));
-      const height = Number.isFinite(taggedHeight) && taggedHeight > 0 ? taggedHeight : defaultHeight;
+      const height = Number.isFinite(taggedHeight) && taggedHeight > 0 ? taggedHeight :
+        (Number.isFinite(levels) && levels > 0 ? floors * 3.25 : defaultHeight);
       const kind = sportsVenue ? 'sports' : publicFacility ? 'public' :
         t.building === 'commercial' || t.building === 'office' ? 'commercial' :
         t.building === 'industrial' || t.building === 'warehouse' ? 'industrial' :
