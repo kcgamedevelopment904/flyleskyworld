@@ -15,6 +15,8 @@ import {
   HK_SAIKUNG, HK_MAJOR_ROADS, HK_BUS_ROUTES, HK_DISTRICTS, VILLA, SAIKUNG_BBOX,
   AIRPORT_BY_CODE, airportLabel, locatePlace, nearestAirport, DEM_TERRAIN_ZOOM, DEM_TERRAIN_URL
 } from './world-map-data.js';
+// Correct the legacy display name while preserving the confirmed geographic coordinates.
+VILLA.name = '香港西貢海灣別墅';
 for (const _a of WORLD_AIRPORTS) AIRPORT_BY_CODE[_a[0]] = _a;
 // Keep the active DEM at high detail even with an older map-data bundle.
 const ACTIVE_DEM_ZOOM = Math.max(15, DEM_TERRAIN_ZOOM);
