@@ -762,19 +762,35 @@ function indexRoad(r, isOsm, affected = null) {
   const name = r.z || r.n || r.e || '未命名道路';
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i];
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const len = Math.hypot(dx, dz);
     if (len < 0.5) continue;
-    const steps = Math.max(1, Math.ceil(len / 120));
-    for (let s = 0; s < steps; s++) {
-      const t1 = s / steps, t2 = (s + 1) / steps;
-      const ax = lerp(a.x, b.x, t1), az = lerp(a.z, b.z, t1);
-      const bx = lerp(a.x, b.x, t2), bz = lerp(a.z, b.z, t2);
-      const mx = (ax + bx) / 2, mz = (az + bz) / 2;
-      const key = chunkKey(Math.floor(mx / CHUNK), Math.floor(mz / CHUNK));
-      if (affected) affected.add(key);
-      let ch = hkIndex.get(key);
-      if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
-      ch.roads.push({ ax, az, bx, bz, w, name, major: w >= 9 });
+    const cuts = [0, 1];
+    const addGridCuts = (origin, delta) => {
+      if (Math.abs(delta) < 1e-8) return;
+      const low = Math.min(origin, origin + delta), high = Math.max(origin, origin + delta);
+      for (let edge = (Math.floor(low / CHUNK) + 1) * CHUNK; edge < high - 1e-6; edge += CHUNK) {
+        const t = (edge - origin) / delta;
+        if (t > 1e-7 && t < 1 - 1e-7) cuts.push(t);
+      }
+    };
+    addGridCuts(a.x, dx);
+    addGridCuts(a.z, dz);
+    cuts.sort((x, y) => x - y);
+    for (let c = 1; c < cuts.length; c++) {
+      const ta = cuts[c - 1], tb = cuts[c];
+      const partLen = len * (tb - ta), steps = Math.max(1, Math.ceil(partLen / 120));
+      for (let s = 0; s < steps; s++) {
+        const t1 = lerp(ta, tb, s / steps), t2 = lerp(ta, tb, (s + 1) / steps);
+        const ax = lerp(a.x, b.x, t1), az = lerp(a.z, b.z, t1);
+        const bx = lerp(a.x, b.x, t2), bz = lerp(a.z, b.z, t2);
+        const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+        const key = chunkKey(Math.floor(mx / CHUNK), Math.floor(mz / CHUNK));
+        if (affected) affected.add(key);
+        let ch = hkIndex.get(key);
+        if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
+        ch.roads.push({ ax, az, bx, bz, w, name, major: w >= 9, nodeStart: t1 < 1e-7, nodeEnd: t2 > 1 - 1e-7 });
+      }
     }
   }
 }
@@ -809,16 +825,16 @@ function reindexWorld() {
       ch.busStops.push({ ...s, x: w.x, z: w.z });
     }
     for (const p of HK_SAIKUNG.water) {
-      const c = p.p[0];
-      const w = proj.toWorld(c[0], c[1]);
+      const c = p.p.reduce((s, q) => [s[0] + q[0], s[1] + q[1]], [0, 0]);
+      const w = proj.toWorld(c[0] / p.p.length, c[1] / p.p.length);
       const key = chunkKey(Math.floor(w.x / CHUNK), Math.floor(w.z / CHUNK));
       let ch = hkIndex.get(key);
       if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
       ch.water.push(p);
     }
     for (const p of HK_SAIKUNG.green) {
-      const c = p.p[0];
-      const w = proj.toWorld(c[0], c[1]);
+      const c = p.p.reduce((s, q) => [s[0] + q[0], s[1] + q[1]], [0, 0]);
+      const w = proj.toWorld(c[0] / p.p.length, c[1] / p.p.length);
       const key = chunkKey(Math.floor(w.x / CHUNK), Math.floor(w.z / CHUNK));
       let ch = hkIndex.get(key);
       if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
@@ -865,7 +881,8 @@ function makeRoadMesh(segs) {
       for (const [x, z] of corners) { pos.push(x, terrainHeight(x, z) + 0.055, z); uv.push(x * 0.08, z * 0.08); }
       idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
     }
-    for (const [x, z, inwardX, inwardZ] of [[s.ax, s.az, ex, ez], [s.bx, s.bz, -ex, -ez]]) {
+    for (const [x, z, inwardX, inwardZ, isNode] of [[s.ax, s.az, ex, ez, s.nodeStart], [s.bx, s.bz, -ex, -ez, s.nodeEnd]]) {
+      if (!isNode) continue;
       const key = Math.round(x / 3) + ',' + Math.round(z / 3);
       if (!junctions.has(key)) junctions.set(key, { x, z, roads: [] });
       junctions.get(key).roads.push({ s, inwardX, inwardZ });
@@ -880,6 +897,22 @@ function makeRoadMesh(segs) {
         addGroundQuad(yPos, yIdx, x0 - ex * 0.055, z0 - ez * 0.055, x1 + ex * 0.055, z1 + ez * 0.055, 0.085, 0.055);
       }
     }
+  }
+  // 真實 OSM／離線節點加柏油接頭，封住轉彎及路口的三角縫；不在 120 米切段點造圓盤。
+  for (const node of junctions.values()) {
+    const links = [...new Map(node.roads.map(link => [link.s, link])).values()];
+    if (!links.length) continue;
+    const radius = clamp(Math.max(...links.map(link => link.s.w / 2)), 1.7, 12);
+    const steps = Math.max(12, Math.ceil(radius * 4));
+    const base = pos.length / 3;
+    pos.push(node.x, terrainHeight(node.x, node.z) + 0.055, node.z);
+    uv.push(node.x * 0.08, node.z * 0.08);
+    for (let i = 0; i < steps; i++) {
+      const angle = i * Math.PI * 2 / steps;
+      const x = node.x + Math.cos(angle) * radius, z = node.z + Math.sin(angle) * radius;
+      pos.push(x, terrainHeight(x, z) + 0.055, z); uv.push(x * 0.08, z * 0.08);
+    }
+    for (let i = 0; i < steps; i++) idx.push(base, base + 1 + ((i + 1) % steps), base + 1 + i);
   }
   // 只在真實端點三岔口加斑馬線；避免在長路段中間隨機產生。
   for (const node of junctions.values()) {
@@ -969,6 +1002,24 @@ function facadeTexture() {
   facadeTex = t;
   return t;
 }
+function polygonSelfIntersects(points) {
+  const n = points.length;
+  if (n < 4) return false;
+  const orient = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  for (let i = 0; i < n; i++) {
+    const a = points[i], b = points[(i + 1) % n];
+    if (!Number.isFinite(a.x) || !Number.isFinite(a.y)) return true;
+    for (let j = i + 1; j < n; j++) {
+      if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+      const c = points[j], d = points[(j + 1) % n];
+      const o1 = orient(a, b, c), o2 = orient(a, b, d);
+      const o3 = orient(c, d, a), o4 = orient(c, d, b);
+      if (((o1 > 1e-7 && o2 < -1e-7) || (o1 < -1e-7 && o2 > 1e-7)) &&
+          ((o3 > 1e-7 && o4 < -1e-7) || (o3 < -1e-7 && o4 > 1e-7))) return true;
+    }
+  }
+  return false;
+}
 function makeBuildingsMesh(buildings) {
   const geos = [];
   let count = 0;
@@ -998,7 +1049,12 @@ function makeBuildingsMesh(buildings) {
     }
     const spanX = Math.max(...footprint.map(p => p.x)) - Math.min(...footprint.map(p => p.x));
     const spanZ = Math.max(...footprint.map(p => p.y)) - Math.min(...footprint.map(p => p.y));
-    if (spanX < 2.2 || spanZ < 2.2 || spanX > 180 || spanZ > 180) continue;
+    let area2 = 0;
+    for (let i = 0; i < footprint.length; i++) {
+      const a = footprint[i], b = footprint[(i + 1) % footprint.length];
+      area2 += a.x * b.y - b.x * a.y;
+    }
+    if (spanX < 2.2 || spanZ < 2.2 || spanX > 120 || spanZ > 120 || Math.abs(area2) < 8 || Math.abs(area2) > 18000 || polygonSelfIntersects(footprint)) continue;
     const shape = new THREE.Shape();
     shape.moveTo(footprint[0].x, footprint[0].y);
     for (let i = 1; i < footprint.length; i++) shape.lineTo(footprint[i].x, footprint[i].y);
@@ -1017,7 +1073,7 @@ function makeBuildingsMesh(buildings) {
     const nrm = geo.attributes.normal;
     for (let i = 0; i < n; i++) {
       const isRoof = nrm.getY(i) > 0.6;
-      const f = isRoof ? 0.52 : (0.82 + 0.18 * hash2(i, i * 0.37));
+      const f = isRoof ? 0.42 : (0.82 + 0.18 * hash2(i, i * 0.37));
       colors[i * 3] = col.r * f; colors[i * 3 + 1] = col.g * f; colors[i * 3 + 2] = col.b * f;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -1046,19 +1102,32 @@ function makeGreenMesh(polys, trees) {
   const grp = new THREE.Group();
   const geos = [];
   for (const p of polys) {
+    if (!Array.isArray(p.p) || p.p.length < 3 || p.p.length > 512) continue;
     const shape = new THREE.Shape();
     let first = true;
     let cw = null;
+    const footprint = [];
     for (const pt of p.p) {
       const w = proj.toWorld(pt[0], pt[1]);
       if (first) { cw = w; shape.moveTo(0, 0); first = false; }
       else shape.lineTo(w.x - cw.x, -(w.z - cw.z));
+      footprint.push({ x: w.x - cw.x, y: -(w.z - cw.z) });
     }
     if (!cw) continue;
+    const spanX = Math.max(...footprint.map(v => v.x)) - Math.min(...footprint.map(v => v.x));
+    const spanZ = Math.max(...footprint.map(v => v.y)) - Math.min(...footprint.map(v => v.y));
+    if (spanX > 600 || spanZ > 600 || polygonSelfIntersects(footprint)) continue;
     try {
       const g = new THREE.ShapeGeometry(shape);
       g.rotateX(-Math.PI / 2);
-      g.translate(cw.x, terrainHeight(cw.x, cw.z) + 0.05, cw.z);
+      const pos = g.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = cw.x + pos.getX(i), z = cw.z + pos.getZ(i);
+        pos.setY(i, terrainHeight(x, z) + 0.05);
+      }
+      pos.needsUpdate = true;
+      g.computeVertexNormals();
+      g.translate(cw.x, 0, cw.z);
       geos.push(g);
     } catch (e) {}
   }
@@ -1269,7 +1338,8 @@ function buildChunk(cx, cz) {
     if (data.green.length) {
       const trees = [];
       for (const p of data.green) {
-        const c = proj.toWorld(p.p[0][0], p.p[0][1]);
+        const sum = p.p.reduce((s, q) => [s[0] + q[0], s[1] + q[1]], [0, 0]);
+        const c = proj.toWorld(sum[0] / p.p.length, sum[1] / p.p.length);
         if (Math.hypot(c.x - (cx * CHUNK + 400), c.z - (cz * CHUNK + 400)) > 500) continue;
         for (let i = 0; i < 4; i++) trees.push({ x: c.x + rand(-22, 22), z: c.z + rand(-22, 22) });
       }
@@ -1428,6 +1498,12 @@ function queueOSM(cx, cz) {
     }
   })();
 }
+function isClosedOSMArea(points) {
+  if (!Array.isArray(points) || points.length < 4) return false;
+  const first = points[0], last = points[points.length - 1];
+  return Number.isFinite(first[0]) && Number.isFinite(first[1]) && Number.isFinite(last[0]) && Number.isFinite(last[1]) &&
+    Math.abs(first[0] - last[0]) < 1e-6 && Math.abs(first[1] - last[1]) < 1e-6;
+}
 function applyOSM(data) {
   if (!data || !Array.isArray(data.elements)) return;
   const affected = new Set();
@@ -1450,7 +1526,9 @@ function applyOSM(data) {
       const w = parseFloat(t.width) || (t.highway === 'primary' ? 14 : t.highway === 'secondary' ? 11 : 7);
       const r = { p: pts, w, z: t['name:zh-Hant'] || t['name:zh'] || t.name || '街道', n: t.name || 'Street' };
       indexRoad(r, true, affected);
-    } else if (t.building) {
+    } else if (t.building && t.building !== 'no') {
+      if (!isClosedOSMArea(pts)) { if (featureId) osmFeatureIds.add(featureId); continue; }
+      pts.pop();
       const lv = parseFloat(t['building:levels']) || 2;
       const b = { p: pts, h: lv * 3.2, t: t.building === 'commercial' ? 'commercial' : 'residential' };
       const c = pts.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);
@@ -1460,8 +1538,11 @@ function applyOSM(data) {
       let ch = hkIndex.get(key);
       if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
       ch.buildings.push(b);
-    } else if (t.natural === 'water' || t.water || t.waterway === 'riverbank') {
-      const w = proj.toWorld(pts[0][0], pts[0][1]);
+    } else if (t.natural === 'water' || (t.water && t.water !== 'no') || t.waterway === 'riverbank') {
+      if (!isClosedOSMArea(pts)) { if (featureId) osmFeatureIds.add(featureId); continue; }
+      pts.pop();
+      const center = pts.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);
+      const w = proj.toWorld(center[0] / pts.length, center[1] / pts.length);
       const key = chunkKey(Math.floor(w.x / CHUNK), Math.floor(w.z / CHUNK));
       affected.add(key);
       let ch = hkIndex.get(key);
@@ -1469,7 +1550,17 @@ function applyOSM(data) {
       ch.water.push({ p: pts });
       affected.add(key);
     } else if (['forest', 'grass', 'meadow', 'recreation_ground', 'village_green'].includes(t.landuse) || ['park', 'garden', 'nature_reserve'].includes(t.leisure)) {
-      const w = proj.toWorld(pts[0][0], pts[0][1]);
+      if (!isClosedOSMArea(pts)) { if (featureId) osmFeatureIds.add(featureId); continue; }
+      pts.pop();
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const p of pts) {
+        const v = proj.toWorld(p[0], p[1]);
+        minX = Math.min(minX, v.x); maxX = Math.max(maxX, v.x);
+        minZ = Math.min(minZ, v.z); maxZ = Math.max(maxZ, v.z);
+      }
+      if (maxX - minX > 600 || maxZ - minZ > 600) { if (featureId) osmFeatureIds.add(featureId); continue; }
+      const center = pts.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);
+      const w = proj.toWorld(center[0] / pts.length, center[1] / pts.length);
       const key = chunkKey(Math.floor(w.x / CHUNK), Math.floor(w.z / CHUNK));
       let ch = hkIndex.get(key);
       if (!ch) { ch = { roads: [], buildings: [], busStops: [], water: [], green: [] }; hkIndex.set(key, ch); }
@@ -2831,7 +2922,7 @@ function setupInput() {
     const dx = clamp((e.clientX - joyC.x) / 55, -1, 1);
     const dy = clamp((e.clientY - joyC.y) / 55, -1, 1);
     knob.style.transform = `translate(${dx * 38}px,${dy * 38}px)`;
-    input.steer = Math.abs(dx) > 0.14 ? dx : 0;
+    input.steer = Math.abs(dx) > 0.14 ? -dx : 0;
   });
   const endJoy = (e) => { if (e.pointerId !== joyId) return; joyId = null; input.steer = 0; knob.style.transform = ''; };
   joy.addEventListener('pointerup', endJoy); joy.addEventListener('pointercancel', endJoy);
@@ -2855,8 +2946,8 @@ function setupInput() {
 }
 function readKeys() {
   let s = 0;
-  if (keys['KeyA'] || keys['ArrowLeft']) s = -1;
-  if (keys['KeyD'] || keys['ArrowRight']) s = 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) s = 1;
+  if (keys['KeyD'] || keys['ArrowRight']) s = -1;
   if (s !== 0 || Math.abs(input.steer) < 0.01) input.steer = s;
 }
 function cycleCamera() {

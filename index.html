@@ -446,7 +446,7 @@ body:not(.touch) #touch-controls{display:none}
   .ph-app .ic{width:44px;height:44px;font-size:20px}
   .ph-clock .t{font-size:34px}
 }
-body.touch #minimap-wrap{width:128px;height:128px}
+body.touch #minimap-wrap{width:128px;height:128px;left:10px;top:calc(58px + env(safe-area-inset-top));bottom:auto}
 body.touch #speed-num{font-size:46px}
 /* HUD 固定垂直次序：地點／街道 → 最近機場 → 速度錶 */
 #location{left:auto;right:26px;top:auto;bottom:calc(184px + env(safe-area-inset-bottom));transform:none;width:min(360px,38vw);max-width:calc(100vw - 36px);white-space:normal;text-align:right;padding:6px 12px}
