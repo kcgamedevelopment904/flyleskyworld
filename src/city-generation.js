@@ -67,3 +67,20 @@ export function generateProceduralBuildings(segments, chunkX, chunkZ, toLatLon, 
   }
   return list;
 }
+
+// Keep the densest mapped town-centre buildings inside each chunk's render budget.
+export function prioritizeSaiKungBuildings(buildings, toWorld, centerLat = 22.3815, centerLon = 114.273) {
+  if (!Array.isArray(buildings) || typeof toWorld !== 'function') return [];
+  const center = toWorld(centerLat, centerLon);
+  if (!center || !Number.isFinite(center.x) || !Number.isFinite(center.z)) return buildings.slice();
+  return buildings.map((building, index) => {
+    const points = building && Array.isArray(building.p) ? building.p : [];
+    const valid = points.filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    if (!valid.length) return { building, index, distance: Infinity, height: 0 };
+    const lat = valid.reduce((sum, p) => sum + p[0] / valid.length, 0);
+    const lon = valid.reduce((sum, p) => sum + p[1] / valid.length, 0);
+    const world = toWorld(lat, lon);
+    const distance = world && Number.isFinite(world.x) && Number.isFinite(world.z) ? Math.hypot(world.x - center.x, world.z - center.z) : Infinity;
+    return { building, index, distance, height: Number.isFinite(building.h) ? building.h : 0 };
+  }).sort((a, b) => a.distance - b.distance || b.height - a.height || a.index - b.index).map(item => item.building);
+}
