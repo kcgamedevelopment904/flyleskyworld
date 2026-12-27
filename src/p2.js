@@ -299,7 +299,7 @@ function makeBuildingsMesh(buildings) {
     const cw = proj.toWorld(cla, clo);
     const base = terrainHeight(cw.x, cw.z) - 1.2;
     let h = clamp(b.h || 6, 2.8, 150);
-    if (Math.hypot(cw.x, cw.z) < 800) h = Math.min(h, 10);
+    // Keep actual mapped tower heights; do not flatten buildings around spawn.
     let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
     for (const p of b.p) {
       const w = proj.toWorld(p[0], p[1]);
@@ -724,8 +724,15 @@ function applyOSM(cx, cz, data) {
       indexRoad(r, true, affected);
     } else if (t.building) {
       const pts = el.geometry.map(p => [p.lat, p.lon]);
-      const lv = parseFloat(t['building:levels']) || 2;
-      const b = { p: pts, h: lv * 3.2, t: t.building === 'commercial' ? 'commercial' : 'residential' };
+      const levels = parseFloat(t['building:levels']);
+      const taggedHeight = parseFloat(String(t.height || '').replace(/[^0-9.]/g, ''));
+      const floors = Number.isFinite(levels) && levels > 0 ? levels : 2;
+      const height = Number.isFinite(taggedHeight) && taggedHeight > 0 ? taggedHeight : floors * 3.25;
+      const kind = t.building === 'commercial' || t.building === 'office' ? 'commercial' :
+        t.building === 'industrial' || t.building === 'warehouse' ? 'industrial' :
+        t.building === 'school' || t.amenity === 'school' || t.amenity === 'university' ? 'school' :
+        t.building === 'hotel' ? 'hotel' : 'residential';
+      const b = { p: pts, h: height, levels: floors, t: kind, name: t['name:zh-Hant'] || t['name:zh'] || t.name || '' };
       const c = pts.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);
       const w = proj.toWorld(c[0] / pts.length, c[1] / pts.length);
       const key = chunkKey(Math.floor(w.x / CHUNK), Math.floor(w.z / CHUNK));
