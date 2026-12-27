@@ -24,3 +24,5 @@ jobs:
         run: node tests/smoke.mjs
       - name: Run deterministic city-generation tests
         run: node tests/city-generation.mjs
+      - name: Run mapped building-footprint tests
+        run: node tests/building-footprints.mjs
