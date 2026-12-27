@@ -32,7 +32,11 @@ const ordered = prioritizeEastKowloonBuildings(
 );
 assert.equal(ordered[0], kaiTakStadium, 'named Kai Tak sports landmark should be prioritised');
 assert.ok(eastKowloonBuildingPriority(kaiTakStadium) > eastKowloonBuildingPriority(ordinaryTower));
-const nonKaiTak = [ordinaryTower, kaiTakStadium];
+const nonKaiTak = [
+  { ...ordinaryTower, p: [[22.320, 114.238], [22.320, 114.239], [22.321, 114.239]] },
+  { name: 'Industrial Block', t: 'industrial', h: 10, levels: 3, priority: 18,
+    p: [[22.321, 114.238], [22.321, 114.239], [22.322, 114.239]] }
+];
 assert.equal(
   prioritizeEastKowloonBuildings(nonKaiTak, 22.32, 114.24),
   nonKaiTak,
