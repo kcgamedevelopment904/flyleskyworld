@@ -1463,9 +1463,33 @@ function buildChunk(cx, cz) {
       if (!b.p || b.p.length < 3) continue;
       const c0 = b.p.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);
       const w0 = proj.toWorld(c0[0] / b.p.length, c0[1] / b.p.length);
-      let r = 0;
-      for (const p of b.p) { const w1 = proj.toWorld(p[0], p[1]); r = Math.max(r, Math.hypot(w1.x - w0.x, w1.z - w0.z)); }
-      ch.colliders.push({ x: w0.x, z: w0.z, r: Math.max(2, Math.min(r, 22)) });
+      const landmark = (Number.isFinite(b.priority) && b.priority >= 60) ||
+        /啟德|Kai Tak|郵輪|Cruise|體育園|主場館|Stadium|宋皇臺|Sung Wong Toi|龍津石橋|Lung Tsun|車站廣場|Station Square/i.test(String(b.name || ''));
+      if (landmark) {
+        // Approximate major civic footprints with overlapping perimeter circles,
+        // rather than one small centre collider that would let cars pass through.
+        let samples = 0;
+        for (let i = 0; i < b.p.length && samples < 128; i++) {
+          const a = proj.toWorld(b.p[i][0], b.p[i][1]);
+          const next = b.p[(i + 1) % b.p.length];
+          const end = proj.toWorld(next[0], next[1]);
+          const length = Math.hypot(end.x - a.x, end.z - a.z);
+          const steps = Math.max(1, Math.ceil(length / 8));
+          for (let step = 0; step < steps && samples < 128; step++) {
+            const t = step / steps;
+            ch.colliders.push({
+              x: a.x + (end.x - a.x) * t,
+              z: a.z + (end.z - a.z) * t,
+              r: 4.6
+            });
+            samples++;
+          }
+        }
+      } else {
+        let r = 0;
+        for (const p of b.p) { const w1 = proj.toWorld(p[0], p[1]); r = Math.max(r, Math.hypot(w1.x - w0.x, w1.z - w0.z)); }
+        ch.colliders.push({ x: w0.x, z: w0.z, r: Math.max(2, Math.min(r, 22)) });
+      }
     }
   }
   if (data) {
