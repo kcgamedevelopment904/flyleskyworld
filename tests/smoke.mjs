@@ -66,11 +66,17 @@ assert.match(p1, /loadElevationNeighborhood\(lat, lon, radius = 3\)/, 'p1 DEM ne
 assert.match(engine, /G\.quality === 'ultra' \? 224 : 160\) : \(G\.quality === 'ultra' \? 384 : 256\)/, 'higher terrain mesh resolution');
 
 assert.match(engine, /elevationTileFailures = new Map\(\)/, 'DEM failures are retained for diagnostics');
-assert.match(engine, /const coreLoaded = elevationTiles\.has\(center\)/, 'DEM source reflects the actual Sai Kung core tile');
-assert.match(engine, /jobs\.sort\(\(a, b\)/, 'DEM loads the villa-to-town core tile first');
+assert.match(engine, /const routeCovered = routeTileKeys\.every\(key => elevationTiles\.has\(key\)\)/, 'DEM source confirms every villa-to-town route tile is loaded');
+assert.match(engine, /neighborhoodJobs\.sort\(\(a, b\)/, 'background DEM tiles are sorted after route-priority tiles');
 assert.match(engine, /function getSaiKungDemStatus\(\)/, 'Sai Kung route DEM status is inspectable at runtime');
 assert.match(engine, /get demStatus\(\) \{ return getSaiKungDemStatus\(\); \}/, 'debug API exposes Sai Kung DEM route status');
 assert.match(engine, /const SAIKUNG_TERRAIN_ROUTE = \[/, 'villa-to-town OSM corridor checkpoints are defined');
 assert.doesNotMatch(engine, /else if \(nearVilla && dVilla < 240\)/, 'villa terrain blend has no 78m edge discontinuity');
 assert.doesNotMatch(p1, /else if \(nearVilla && dVilla < 240\)/, 'p1 villa terrain blend has no 78m edge discontinuity');
 assert.match(p1, /const coreLoaded = elevationTiles\.has\(center\)/, 'p1 DEM source reflects core tile status');
+assert.match(engine, /if \(villaGroup\) buildVilla\(\);/, 'late DEM arrival rebuilds the villa and its private driveway');
+assert.match(engine, /for \(const \[routeLat, routeLon\] of SAIKUNG_TERRAIN_ROUTE\)/, 'route DEM tiles are queued before background neighborhood tiles');
+assert.match(engine, /routeCovered: missing\.length === 0/, 'runtime diagnostics report complete route tile coverage');
+assert.match(engine, /get villaSpawn\(\) \{ return \{ \.\.\.villaSpawn \}; \}/, 'debug API exposes the actual villa spawn point');
+assert.match(engine, /villaSpawn = \{ x: 0, y: terrainHeight\(0, 45\) \+ 0\.10, z: 45, yaw: Math\.PI \}/, 'villa spawn remains inside the gate at its established local position');
+assert.match(data, /export const VILLA = \{"lat":22\.3814,"lon":114\.2705/, 'Sai Kung villa geographic origin remains unchanged');
