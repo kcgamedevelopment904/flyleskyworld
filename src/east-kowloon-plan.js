@@ -13,12 +13,13 @@ export const EAST_KOWLOON_REGIONS = Object.freeze([
     name: '啟德發展區及新蒲崗',
     bounds: Object.freeze({ south: 22.305, north: 22.345, west: 114.185, east: 114.235 }),
     landmarks: Object.freeze([
-      '啟德體育園',
-      '啟德主場館',
-      '啟德郵輪碼頭',
-      '啟德站及宋皇臺站',
+      '啟德體育園及啟德主場館',
+      '啟德郵輪碼頭及啟德跑道公園',
+      '啟德站、宋皇臺站及車站廣場',
+      '啟德河及龍津石橋保護廊',
+      '承啟道公園、承豐道公園及啟德海濱花園',
       '啟德住宅及商業發展區',
-      '新蒲崗'
+      '新蒲崗及太子道東沿線'
     ]),
     detailMultiplier: 1.35
   },
