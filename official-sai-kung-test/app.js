@@ -180,8 +180,8 @@ function ensureViewer() {
       fullscreenButton: false,
       scene3DOnly: true,
       shouldAnimate: false,
-      requestRenderMode: true,
-      maximumRenderTimeChange: Number.POSITIVE_INFINITY,
+      requestRenderMode: false,
+      targetFrameRate: 30,
       terrainProvider: new Cesium.EllipsoidTerrainProvider()
     });
     viewer.scene.backgroundColor = Cesium.Color.fromCssColorString('#0a1a26');
