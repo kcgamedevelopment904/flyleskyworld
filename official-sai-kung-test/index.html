@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#07131c">
+  <meta name="description" content="FLYLE 西貢官方 3D 地圖測試：香港地政總署 3D Tiles 小範圍檢視器。">
+  <title>FLYLE｜西貢官方 3D 測試</title>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Widgets/widgets.css">
+  <script>window.CESIUM_BASE_URL='https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/';</script>
+  <script defer src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="back" href="../">‹ <span>返回 FLYLE</span></a>
+      <div class="brand"><span class="brand-mark">F</span><div><strong>FLYLE</strong><small>OFFICIAL HONG KONG 3D DATA LAB</small></div></div>
+      <span class="version">獨立測試 · 不連動正式地圖</span>
+    </header>
+
+    <section class="intro">
+      <div class="eyebrow">SAI KUNG · LANDS DEPARTMENT 3D TILES</div>
+      <h1>西貢海灣別墅 → 西貢市中心</h1>
+      <p>以香港地政總署官方傾斜航拍網格模型，檢查這段短距離路線的真實 3D 街景、載入速度和裝置效能。</p>
+      <div class="scope">
+        <span><i class="dot villa"></i>西貢海灣別墅</span>
+        <span><i class="dot town"></i>西貢市中心方向</span>
+        <span class="scope-distance">約 300 米測試走廊</span>
+      </div>
+    </section>
+
+    <section class="viewer-card" aria-label="官方三維地圖檢視器">
+      <div class="viewer-head">
+        <div><strong>官方 3D 場景</strong><small id="connection-state">尚未連接官方資料</small></div>
+        <div class="view-actions">
+          <button type="button" class="small-btn" data-view="overview">全線</button>
+          <button type="button" class="small-btn" data-view="villa">別墅</button>
+          <button type="button" class="small-btn" data-view="town">市中心</button>
+        </div>
+      </div>
+      <div id="cesiumContainer" role="img" aria-label="西貢官方 3D 地圖場景">
+        <div id="map-loading" class="map-message">
+          <div class="spinner"></div>
+          <strong>3D 測試場景已準備</strong>
+          <span>請先由監護人協助閱讀官方條款及取得 API key，再連接官方模型。</span>
+        </div>
+      </div>
+      <div class="map-credit">3D 資料：香港特別行政區政府地政總署 · <a href="https://3d.map.gov.hk/" target="_blank" rel="noopener noreferrer">3D Visualisation Map</a></div>
+    </section>
+
+    <section class="control-grid">
+      <article class="panel connection-panel">
+        <div class="panel-kicker">OFFICIAL DATA CONNECTION</div>
+        <h2>連接地政總署官方模型</h2>
+        <p class="muted">API key 由監護人向地政總署免費申請。只在本頁記憶體暫存，不會寫入 GitHub、網址以外的儲存空間或瀏覽器永久儲存。</p>
+        <label class="field-label" for="api-key">官方 API key</label>
+        <input id="api-key" type="password" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="由監護人提供後暫時輸入" maxlength="256">
+        <label class="guardian-check"><input id="guardian-confirm" type="checkbox"><span>監護人已陪同閱讀官方使用條款，並確認可以載入這項資料。</span></label>
+        <div class="button-row">
+          <button id="load-data" class="primary-btn" type="button" disabled>載入西貢官方 3D 資料</button>
+          <button id="remove-data" class="quiet-btn" type="button" disabled>卸載</button>
+        </div>
+        <div id="connection-error" class="error-text" role="status" aria-live="polite"></div>
+        <div class="official-links">
+          <a href="https://portal.csdi.gov.hk/csdi-webpage/apidoc/3d-visualisation-map-api" target="_blank" rel="noopener noreferrer">API 說明及條款 ↗</a>
+          <a href="https://3d.map.gov.hk/mapviewer/app/download-api?l=en-US" target="_blank" rel="noopener noreferrer">官方下載 API ↗</a>
+        </div>
+        <p class="guardian-note">請不要在聊天訊息或 GitHub 貼上 API key。官方條款包含來源標示及彌償責任；未經監護人確認前，請勿載入資料。</p>
+      </article>
+
+      <article class="panel diagnostics-panel">
+        <div class="panel-kicker">DEVICE & STREAMING DIAGNOSTICS</div>
+        <h2>效能診斷</h2>
+        <div class="quality-row">
+          <span>畫質／效能</span>
+          <div class="segmented">
+            <button type="button" data-quality="smooth" class="selected">流暢</button>
+            <button type="button" data-quality="detail">細節</button>
+          </div>
+        </div>
+        <div class="metrics">
+          <div><small>裝置模式</small><strong id="device-mode">偵測中</strong></div>
+          <div><small>FPS</small><strong id="fps">—</strong></div>
+          <div><small>已載入 tile</small><strong id="tile-loads">0</strong></div>
+          <div><small>待處理 tile</small><strong id="tile-pending">0</strong></div>
+          <div><small>估算 GPU 記憶體</small><strong id="gpu-memory">—</strong></div>
+          <div><small>目前畫質</small><strong id="quality-value">流暢</strong></div>
+        </div>
+        <div class="progress-track"><i id="load-progress"></i></div>
+        <p id="diagnostic-note" class="muted">未連接時不會向官方伺服器發出 3D tile 請求。</p>
+      </article>
+    </section>
+
+    <section class="panel test-guide">
+      <div class="panel-kicker">MANUAL DEVICE TEST</div>
+      <h2>電腦及 iPad 實測項目</h2>
+      <p class="muted">這些項目需要在實際裝置和瀏覽器中開啟本測試頁後完成，GitHub 自動測試不能代替真機測試。</p>
+      <div class="check-grid">
+        <label><input type="checkbox"><span><b>電腦</b> 模型成功顯示，沒有空白畫面或 WebGL 錯誤</span></label>
+        <label><input type="checkbox"><span><b>電腦</b> 可縮放、旋轉及檢視別墅至市中心</span></label>
+        <label><input type="checkbox"><span><b>電腦</b> 連續移動鏡頭 2 分鐘沒有明顯卡死</span></label>
+        <label><input type="checkbox"><span><b>iPad</b> Safari 可載入模型，觸控旋轉及縮放正常</span></label>
+        <label><input type="checkbox"><span><b>iPad</b> 連續檢視 2 分鐘沒有重新載入或崩潰</span></label>
+        <label><input type="checkbox"><span><b>iPad</b> 卸載後可重新載入，沒有持續升高的記憶體用量</span></label>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>本頁是獨立驗證工具，不會修改正式遊戲地圖。</span>
+      <span>Data source: Lands Department, HKSAR Government · 3D Visualisation Map</span>
+    </footer>
+  </main>
+</body>
+</html>
