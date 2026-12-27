@@ -7,6 +7,7 @@ const data = read('../world-map-data.js');
 const p1 = read('../src/p1.js');
 const p2 = read('../src/p2.js');
 const p4 = read('../src/p4.js');
+const streetscape = read('../src/saikung-streetscape.js');
 
 for (const [name, source] of [['engine', engine], ['src/p1', p1]]) {
   assert.match(source, /const ACTIVE_DEM_ZOOM = Math\.max\(15, DEM_TERRAIN_ZOOM\)/, name + ': high-detail DEM floor');
@@ -103,6 +104,6 @@ assert.doesNotMatch(engine, /西貢台灣別墅|SAI KUNG TAIWAN VILLA/, 'engine 
 
 assert.match(engine, /buildSaiKungSidewalks\(segs, townCenter\)/, 'Sai Kung town streets receive dedicated sidewalks');
 assert.match(p2, /buildSaiKungSidewalks\(segs, townCenter\)/, 'source Part 2 contains Sai Kung sidewalks');
-assert.match(engine, /SAI KUNG PIER/, 'Sai Kung Pier landmark sign is present');
-assert.match(engine, /SAI KUNG TOWN HALL/, 'Sai Kung Town Hall landmark sign is present');
+assert.match(streetscape, /SAI KUNG PIER/, 'Sai Kung Pier landmark sign is present');
+assert.match(streetscape, /SAI KUNG TOWN HALL/, 'Sai Kung Town Hall landmark sign is present');
 assert.match(engine, /Occasional external air-conditioner housing/, 'building facade texture includes local facade details');
