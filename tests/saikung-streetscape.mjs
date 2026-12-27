@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildSaiKungSidewalks, saiKungLandmarksForChunk } from '../src/saikung-streetscape.js';
+import { buildSaiKungSidewalks, saiKungLandmarksForChunk, buildSaiKungWindowPlacements } from '../src/saikung-streetscape.js';
 const center = { x: 0, z: 0 };
 const nearby = { ax: -30, az: 0, bx: 30, bz: 0, w: 6 };
 const paths = buildSaiKungSidewalks([nearby], center);
