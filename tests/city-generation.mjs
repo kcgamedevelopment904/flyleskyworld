@@ -30,3 +30,12 @@ console.log('City generation checks passed: deterministic, bounded, valid footpr
 import { projectBuildingFootprint } from '../src/building-footprints.js';
 const footprintCheck = projectBuildingFootprint({ p: [[22,114],[22,114.001],[22.001,114.001],[22.001,114],[22,114]] }, (lat,lon)=>({x:lon*100000,z:lat*100000}));
 assert.ok(footprintCheck && footprintCheck.points.length===4, 'mapped Sai Kung building outline is retained');
+
+import { prioritizeSaiKungBuildings } from '../src/city-generation.js';
+const priorityBuildings = [
+  { id: 'edge', h: 60, p: [[22.39,114.28],[22.3901,114.28],[22.3901,114.2801]] },
+  { id: 'centre-low', h: 8, p: [[22.3815,114.273],[22.3816,114.273],[22.3816,114.2731]] },
+  { id: 'centre-tall', h: 40, p: [[22.3815,114.273],[22.3816,114.273],[22.3816,114.2731]] }
+];
+const priorityResult = prioritizeSaiKungBuildings(priorityBuildings, (lat,lon)=>({x:lon*100000,z:lat*100000}));
+assert.deepEqual(priorityResult.map(b=>b.id), ['centre-tall','centre-low','edge'], 'town-centre buildings are prioritised, with taller buildings first on ties');
