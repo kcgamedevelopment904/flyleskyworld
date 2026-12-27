@@ -1,5 +1,6 @@
 const API_BASE = 'https://data.map.gov.hk/api/3d-data/3dtiles/f2/tileset.json';
 const CESIUM_VERSION = '1.148.1';
+const TOWN_CENTER = [22.38147, 114.27246]; // Sai Kung Town Centre reference point
 const ROUTE = [
   [22.381400, 114.270509],
   [22.382149, 114.270999],
@@ -47,6 +48,7 @@ let currentQuality = 'smooth';
 let lastFrameSample = performance.now();
 let framesSinceSample = 0;
 let rafStatsStarted = false;
+let studyMarkerEntities = [];
 
 const isTouchDevice = () =>
   navigator.maxTouchPoints > 1 || window.matchMedia('(pointer: coarse)').matches;
@@ -86,44 +88,73 @@ function currentTileOptions() {
 
 function addStudyOverlays() {
   const C = Cesium;
-  const positions = ROUTE.map(([lat, lon]) => C.Cartesian3.fromDegrees(lon, lat, 80));
+  const positions = ROUTE.map(([lat, lon]) => C.Cartesian3.fromDegrees(lon, lat));
   viewer.entities.add({
     id: 'study-route',
     polyline: {
       positions,
       width: 3,
       material: new C.PolylineGlowMaterialProperty({ glowPower: 0.12, color: C.Color.fromCssColorString('#72d4e5') }),
-      arcType: C.ArcType.GEODESIC
+      arcType: C.ArcType.GEODESIC,
+      clampToGround: true,
+      classificationType: C.ClassificationType.CESIUM_3D_TILE
     }
   });
   viewer.entities.add({
     id: 'study-area-boundary',
     polyline: {
-      positions: C.Cartesian3.fromDegreesArrayHeights([
-        STUDY.west, STUDY.south, 120,
-        STUDY.east, STUDY.south, 120,
-        STUDY.east, STUDY.north, 120,
-        STUDY.west, STUDY.north, 120,
-        STUDY.west, STUDY.south, 120
+      positions: C.Cartesian3.fromDegreesArray([
+        STUDY.west, STUDY.south,
+        STUDY.east, STUDY.south,
+        STUDY.east, STUDY.north,
+        STUDY.west, STUDY.north,
+        STUDY.west, STUDY.south
       ]),
       width: 1,
+      clampToGround: true,
+      classificationType: C.ClassificationType.CESIUM_3D_TILE,
       material: C.Color.fromCssColorString('#d4ad75').withAlpha(0.8)
     }
   });
   const villa = ROUTE[0];
-  const town = ROUTE[ROUTE.length - 1];
-  viewer.entities.add({
+  const town = TOWN_CENTER;
+  const villaEntity = viewer.entities.add({
     id: 'villa-marker',
     position: C.Cartesian3.fromDegrees(villa[1], villa[0], 120),
     point: { pixelSize: 12, color: C.Color.fromCssColorString('#e0b56f'), outlineColor: C.Color.WHITE, outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY },
     label: { text: '西貢海灣別墅', font: 'bold 13px sans-serif', fillColor: C.Color.WHITE, outlineColor: C.Color.BLACK, outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new C.Cartesian2(0, -22), disableDepthTestDistance: Number.POSITIVE_INFINITY }
   });
-  viewer.entities.add({
+  const townEntity = viewer.entities.add({
     id: 'town-marker',
     position: C.Cartesian3.fromDegrees(town[1], town[0], 120),
     point: { pixelSize: 10, color: C.Color.fromCssColorString('#72d4e5'), outlineColor: C.Color.WHITE, outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY },
     label: { text: '西貢市中心方向', font: 'bold 12px sans-serif', fillColor: C.Color.WHITE, outlineColor: C.Color.BLACK, outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new C.Cartesian2(0, -22), disableDepthTestDistance: Number.POSITIVE_INFINITY }
   });
+  studyMarkerEntities = [
+    { entity: villaEntity, lat: villa[0], lon: villa[1] },
+    { entity: townEntity, lat: town[0], lon: town[1] }
+  ];
+}
+
+async function alignStudyMarkersToTiles(activeTileset) {
+  if (!viewer || !activeTileset || typeof viewer.scene.sampleHeightMostDetailed !== 'function' || !viewer.scene.sampleHeightSupported) {
+    diagnosticNote.textContent = '此裝置未能從 3D 模型取樣地面高度；定位點仍以 WGS84 經緯度顯示。';
+    return;
+  }
+  const positions = studyMarkerEntities.map(({ lat, lon }) => Cesium.Cartographic.fromDegrees(lon, lat));
+  try {
+    await viewer.scene.sampleHeightMostDetailed(positions, undefined, 1.0);
+    if (tileset !== activeTileset) return;
+    positions.forEach((position, index) => {
+      if (position && Number.isFinite(position.height)) {
+        const marker = studyMarkerEntities[index];
+        marker.entity.position = Cesium.Cartesian3.fromDegrees(marker.lon, marker.lat, position.height + 2.5);
+      }
+    });
+    viewer.scene.requestRender();
+  } catch (error) {
+    diagnosticNote.textContent = '3D 模型地面高度取樣未能完成；定位點仍以 WGS84 經緯度顯示。';
+  }
 }
 
 function ensureViewer() {
@@ -250,7 +281,7 @@ async function loadOfficialTiles() {
     setError('請先由監護人閱讀並確認官方使用條款。');
     return;
   }
-  const key = apiKeyInput.value.trim();
+  let key = apiKeyInput.value.trim();
   if (!key) {
     setError('請輸入由監護人協助取得的 API key。');
     return;
@@ -271,6 +302,7 @@ async function loadOfficialTiles() {
 
   const endpoint = new URL(API_BASE);
   endpoint.searchParams.set('key', key);
+  key = '';
 
   try {
     // The key is held only in this function's local memory and never persisted.
@@ -298,6 +330,7 @@ async function loadOfficialTiles() {
     loadedTileset.loadProgress.addEventListener((pending, processing) => setProgress(pending, processing));
     loadedTileset.allTilesLoaded.addEventListener(() => {
       setProgress(0, 0);
+      alignStudyMarkersToTiles(loadedTileset);
       loadProgress.style.width = '100%';
       setState('官方模型已載入，正在顯示西貢測試區域');
       hideMapMessage();
@@ -320,7 +353,9 @@ async function loadOfficialTiles() {
     setError(status ? '官方 API 回應 HTTP ' + status + '。請確認 key 已啟用，或聯絡地政總署。' : '無法連接官方 3D Tiles。請檢查 key、網絡及 API 服務狀態。');
     showMapMessage('未能載入官方模型', '正式遊戲沒有受到影響。你可檢查 API key 或稍後重試。');
   } finally {
-    loadButton.disabled = false;
+    // The key is deliberately not retained in the form, even after a failed request.
+    apiKeyInput.value = '';
+    loadButton.disabled = !guardianConfirm.checked;
   }
 }
 
