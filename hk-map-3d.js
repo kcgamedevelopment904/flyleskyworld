@@ -1176,12 +1176,16 @@ function makeBuildingsMesh(buildings) {
     }
     const spanX = Math.max(...footprint.map(p => p.x)) - Math.min(...footprint.map(p => p.x));
     const spanZ = Math.max(...footprint.map(p => p.y)) - Math.min(...footprint.map(p => p.y));
+    const namedLandmark = /啟德|Kai Tak|郵輪|Cruise|體育園|主場館|Stadium|宋皇臺|Sung Wong Toi|龍津石橋|Lung Tsun|車站廣場|Station Square/i.test(String(b.name || ''));
+    const majorCivicFootprint = (Number.isFinite(b.priority) && b.priority >= 60) || namedLandmark;
+    const maxLandmarkSpan = majorCivicFootprint ? 520 : 120;
+    const maxLandmarkArea2 = majorCivicFootprint ? 250000 : 18000;
     let area2 = 0;
     for (let i = 0; i < footprint.length; i++) {
       const a = footprint[i], b = footprint[(i + 1) % footprint.length];
       area2 += a.x * b.y - b.x * a.y;
     }
-    if (spanX < 2.2 || spanZ < 2.2 || spanX > 120 || spanZ > 120 || Math.abs(area2) < 8 || Math.abs(area2) > 18000 || polygonSelfIntersects(footprint)) continue;
+    if (spanX < 2.2 || spanZ < 2.2 || spanX > maxLandmarkSpan || spanZ > maxLandmarkSpan || Math.abs(area2) < 8 || Math.abs(area2) > maxLandmarkArea2 || polygonSelfIntersects(footprint)) continue;
     const shape = new THREE.Shape();
     shape.moveTo(footprint[0].x, footprint[0].y);
     for (let i = 1; i < footprint.length; i++) shape.lineTo(footprint[i].x, footprint[i].y);
@@ -1583,7 +1587,7 @@ function queueOSM(cx, cz) {
   const p1 = proj.toLatLon((tx + 1) * OSM_TILE_SIZE, (tz + 1) * OSM_TILE_SIZE);
   const bounds = [Math.min(p0.lat, p1.lat), Math.min(p0.lon, p1.lon), Math.max(p0.lat, p1.lat), Math.max(p0.lon, p1.lon)];
   const bbox = bounds.map(v => v.toFixed(6)).join(',');
-  const key = `osm2k_${bbox}`;
+  const key = `osm3k_${bbox}`;
   const previous = osmAttempts.get(key);
   if (osmSuccess.has(key) || osmPending.has(key) || osmActive >= 2 || (previous && Date.now() < previous.retryAt)) return;
   const attempt = (previous?.attempt || 0) + 1;
