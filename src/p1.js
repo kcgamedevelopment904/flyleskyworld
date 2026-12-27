@@ -542,7 +542,7 @@ async function loadElevationTile(x, y, z = ACTIVE_DEM_ZOOM) {
       const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(bmp, 0, 0); bmp.close?.();
       const tile = { data: cx.getImageData(0, 0, cv.width, cv.height).data, width: cv.width, height: cv.height };
       elevationTiles.set(key, tile);
-      while (elevationTiles.size > 36) elevationTiles.delete(elevationTiles.keys().next().value);
+      while (elevationTiles.size > 100) elevationTiles.delete(elevationTiles.keys().next().value);
       return tile;
     } finally { clearTimeout(timeout); elevationPending.delete(key); }
   })();
@@ -565,7 +565,7 @@ function sampleElevation(lat, lon) {
   const read = (x, y) => { const i = (y * tile.width + x) * 4; return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768; };
   return lerp(lerp(read(x0, y0), read(x1, y0), tx), lerp(read(x0, y1), read(x1, y1), tx), ty);
 }
-async function loadElevationNeighborhood(lat, lon, radius = 2) {
+async function loadElevationNeighborhood(lat, lon, radius = 3) {
   const t = elevationTileXY(lat, lon), center = t.z + '/' + t.x + '/' + t.y;
   if (center === elevationCenterKey) return;
   if (elevationRetryTimer) { clearTimeout(elevationRetryTimer); elevationRetryTimer = null; }
@@ -576,7 +576,7 @@ async function loadElevationNeighborhood(lat, lon, radius = 2) {
     if (x >= 0 && x < t.n && y >= 0 && y < t.n) jobs.push([x, y]);
   }
   let cursor = 0, loaded = 0, failed = 0;
-  const workers = Array.from({ length: Math.min(4, jobs.length) }, async () => {
+  const workers = Array.from({ length: Math.min(6, jobs.length) }, async () => {
     while (cursor < jobs.length) {
       const job = jobs[cursor++];
       try { await loadElevationTile(job[0], job[1], t.z); loaded++; }
