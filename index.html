@@ -476,8 +476,8 @@ body.touch #speed-num{font-size:46px}
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"
+    "three": "https://unpkg.com/three@0.160.1/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.1/examples/jsm/"
   }
 }
 </script>
@@ -505,7 +505,7 @@ body.touch #speed-num{font-size:46px}
   <div id="intro">
     <div class="i1">FLYLE</div>
     <div class="i2">巨星特首</div>
-    <div class="i3">香港西貢台灣別墅 · 海拔 26 米山海平台<br>你的黃金開篷超跑已就緒，副駕獅子正在望向海灣。</div>
+    <div class="i3">香港西貢海灣別墅 · 海拔 26 米山海平台<br>你的黃金開篷超跑已就緒，副駕獅子正在望向海灣。</div>
   </div>
 
   <!-- HUD -->
@@ -888,6 +888,17 @@ body.touch #speed-num{font-size:46px}
     }
   });
 </script>
-<script type="module" src="./hk-map-3d.js"></script>
+<script type="module">
+  // Dynamic import lets us catch failures in the complete module graph,
+  // including CDN dependencies, before the game's boot() function can run.
+  import('./hk-map-3d.js').catch(function (error) {
+    console.error('FLYLE MODULE LOAD ERROR', error);
+    const label = document.getElementById('load-label');
+    if (label) {
+      const detail = error && error.message ? error.message : String(error);
+      label.textContent = '遊戲模組載入失敗：' + detail + '。請重新載入；如持續發生，請檢查網絡或瀏覽器相容性。';
+    }
+  });
+</script>
 </body>
 </html>
