@@ -100,3 +100,9 @@ assert.match(engine, /generateProceduralBuildings\(segs, cx, cz/);
 assert.match(p2, /generateProceduralBuildings\(segs, cx, cz/);
 assert.match(engine, /VILLA\.name = '香港西貢海灣別墅'/, 'villa runtime name is corrected');
 assert.doesNotMatch(engine, /西貢台灣別墅|SAI KUNG TAIWAN VILLA/, 'engine UI uses the corrected villa name');
+
+assert.match(engine, /buildSaiKungSidewalks\(segs, townCenter\)/, 'Sai Kung town streets receive dedicated sidewalks');
+assert.match(p2, /buildSaiKungSidewalks\(segs, townCenter\)/, 'source Part 2 contains Sai Kung sidewalks');
+assert.match(engine, /SAI KUNG PIER/, 'Sai Kung Pier landmark sign is present');
+assert.match(engine, /SAI KUNG TOWN HALL/, 'Sai Kung Town Hall landmark sign is present');
+assert.match(engine, /Occasional external air-conditioner housing/, 'building facade texture includes local facade details');
