@@ -9,7 +9,7 @@ export function projectBuildingFootprint(building, project) {
   if (world.some(p => !p)) return null;
   const center = world.reduce((s,p)=>({x:s.x+p.x/world.length,z:s.z+p.z/world.length}),{x:0,z:0});
   const points = world.map(p=>({x:p.x-center.x,y:-(p.z-center.z)}));
-  if (points.length>3 && Math.hypot(points[0].x-points[points.length - 1].x,points[0].y-points.at(-1).y)<0.05) points.pop();
+  if (points.length>3 && Math.hypot(points[0].x-points[points.length - 1].x,points[0].y-points[points.length - 1].y)<0.05) points.pop();
   if (points.length<3) return null;
   let area2=0,minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
   for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length];area2+=a.x*b.y-b.x*a.y;minX=Math.min(minX,a.x);maxX=Math.max(maxX,a.x);minY=Math.min(minY,a.y);maxY=Math.max(maxY,a.y);}
