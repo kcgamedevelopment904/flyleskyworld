@@ -902,7 +902,7 @@ body.touch #speed-num{font-size:46px}
   }, 15000);
 
   const startupWatchdog = setTimeout(function () {
-    if (moduleSettled && !engineStarted && label) {
+    if (moduleSettled && !engineStarted && pct && pct.textContent === '0%' && label) {
       label.textContent = '啟動診斷：模組已載入，但啟動函式未能完成呼叫。';
       if (pct) pct.textContent = '啟動超時';
     }
