@@ -72,6 +72,46 @@ export function getEastKowloonRegion(lat, lon) {
   return matches.sort((a, b) => distanceToCentre(a) - distanceToCentre(b))[0];
 }
 
+
+const KAI_TAK_LANDMARK_NAME = /啟德|Kai Tak|郵輪|Cruise Terminal|體育園|主場館|Stadium|宋皇臺|Sung Wong Toi|新蒲崗|San Po Kong/i;
+
+/** Higher scores keep named civic/sports landmarks in the streamed building budget. */
+export function eastKowloonBuildingPriority(building) {
+  if (!building || typeof building !== 'object') return 0;
+  const kind = String(building.t || '').toLowerCase();
+  const name = String(building.name || '');
+  const height = Number.isFinite(building.h) ? Math.max(0, building.h) : 0;
+  const levels = Number.isFinite(building.levels) ? Math.max(0, building.levels) : 0;
+  const tagPriority = Number.isFinite(building.priority) ? building.priority : 0;
+  const kindPriority = ({
+    sports: 90,
+    public: 65,
+    commercial: 35,
+    hotel: 28,
+    school: 25,
+    industrial: 18,
+    residential: 5
+  })[kind] || 0;
+  const namedPriority = name.trim() ? 24 : 0;
+  const landmarkPriority = KAI_TAK_LANDMARK_NAME.test(name) ? 100 : 0;
+  return tagPriority + kindPriority + namedPriority + landmarkPriority +
+    Math.min(24, height * 0.45) + Math.min(12, levels * 1.2);
+}
+
+/**
+ * Keep the original OSM order outside Part 1. In Kai Tak, promote named
+ * landmarks and major civic/sports structures before ordinary footprints.
+ * Sorting is stable so equal-priority OSM features retain their source order.
+ */
+export function prioritizeEastKowloonBuildings(buildings, lat, lon) {
+  if (!Array.isArray(buildings)) return [];
+  if (getEastKowloonRegion(lat, lon)?.id !== 'kai-tak') return buildings;
+  return buildings
+    .map((building, index) => ({ building, index, score: eastKowloonBuildingPriority(building) }))
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .map(entry => entry.building);
+}
+
 export function eastKowloonBuildingBudget(baseBudget, lat, lon) {
   if (!Number.isFinite(baseBudget) || baseBudget < 0) {
     throw new RangeError('baseBudget must be a non-negative finite number');
