@@ -9,7 +9,7 @@ assert.ok(paths.every(p => Math.abs(p.curbAz) > Math.abs(p.az)), 'curbs sit at t
 assert.equal(buildSaiKungSidewalks([{ ...nearby, w: 4 }], center).length, 0, 'narrow roads are not forced to have sidewalks');
 assert.equal(buildSaiKungSidewalks([{ ...nearby, ax: 900, bx: 960 }], center).length, 0, 'sidewalks stay limited to the town-centre radius');
 const toWorld = (lat, lon) => ({ x: (lon - 114.2705) * 100000, z: -(lat - 22.3814) * 100000 });
-const pierSites = saiKungLandmarksForChunk(0, 0, toWorld);
+const pierSites = saiKungLandmarksForChunk(0, -1, toWorld);
 const townHallSites = saiKungLandmarksForChunk(0, -1, toWorld);
 assert.ok(pierSites.some(s => s.id === 'pier'), 'Sai Kung Pier marker is assigned to its map chunk');
 assert.ok(townHallSites.some(s => s.id === 'town-hall'), 'Sai Kung Town Hall marker is assigned to its map chunk');
