@@ -55,7 +55,7 @@ assert.match(p1, /while \(elevationTiles\.size > 100\)/, 'p1 DEM cache stays in 
 assert.match(p1, /loadElevationNeighborhood\(lat, lon, radius = 3\)/, 'p1 DEM neighborhood stays in sync');
 assert.match(engine, /G\.quality === 'ultra' \? 224 : 160\) : \(G\.quality === 'ultra' \? 384 : 256\)/, 'higher terrain mesh resolution');
 
-assert.match(engine, /const elevationTileFailures = new Map\(\)/, 'DEM failures are retained for diagnostics');
+assert.match(engine, /elevationTileFailures = new Map\(\)/, 'DEM failures are retained for diagnostics');
 assert.match(engine, /const coreLoaded = elevationTiles\.has\(center\)/, 'DEM source reflects the actual Sai Kung core tile');
 assert.match(engine, /jobs\.sort\(\(a, b\)/, 'DEM loads the villa-to-town core tile first');
 assert.match(engine, /function getSaiKungDemStatus\(\)/, 'Sai Kung route DEM status is inspectable at runtime');
