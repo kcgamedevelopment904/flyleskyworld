@@ -47,3 +47,10 @@ assert.match(engine, /building:levels/);
 assert.match(p2, /taggedHeight/);
 assert.doesNotMatch(p2, /Math\.hypot\(cw\.x, cw\.z\) < 800\) h = Math\.min\(h, 10\)/);
 console.log('FLYLE smoke checks passed: DEM, terrain LOD, resource cleanup, and road markings.');
+
+assert.match(engine, /while \(elevationTiles\.size > 100\)/, 'Sai Kung DEM cache retains a full 7x7 neighborhood');
+assert.match(engine, /loadElevationNeighborhood\(lat, lon, radius = 3\)/, 'Sai Kung DEM neighborhood coverage');
+assert.match(engine, /Math\.min\(6, jobs\.length\)/, 'DEM tile loading concurrency');
+assert.match(p1, /while \(elevationTiles\.size > 100\)/, 'p1 DEM cache stays in sync');
+assert.match(p1, /loadElevationNeighborhood\(lat, lon, radius = 3\)/, 'p1 DEM neighborhood stays in sync');
+assert.match(engine, /G\.quality === 'ultra' \? 224 : 160\) : \(G\.quality === 'ultra' \? 384 : 256\)/, 'higher terrain mesh resolution');
