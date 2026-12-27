@@ -25,7 +25,7 @@ assert.match(app, /tileLoad/);
 assert.match(app, /loadProgress/);
 assert.match(app, /tileUnload/);
 assert.match(app, /clampToGround: true/);
-assert.match(app, /ClassificationType\\.CESIUM_3D_TILE/);
+assert.match(app, /ClassificationType\.CESIUM_3D_TILE/);
 assert.match(app, /sampleHeightMostDetailed/);
 assert.match(app, /searchParams\.set\('key', key\)/);
 assert.doesNotMatch(app, /localStorage|sessionStorage|3967f8f365694e0798af3e7678509421/);
@@ -33,11 +33,10 @@ assert.match(app, /if \(!guardianConfirm\.checked\)/);
 assert.match(app, /moveToView\('overview'\)/);
 assert.match(app, /apiKeyInput\.value = ''/);
 
-assert.match(app, /const TOWN_CENTER = \\[22\\.38147, 114\\.27246\\]/, 'town marker uses a separate town-centre reference');
+assert.match(app, /const TOWN_CENTER = \[22\.38147, 114\.27246\]/, 'town marker uses a separate town-centre reference');
 assert.match(app, /const town = TOWN_CENTER/);
-assert.match(app, /fromDegrees\\(villa\\[1\\], villa\\[0\\], 0\\)/);
-assert.match(app, /fromDegrees\\(town\\[1\\], town\\[0\\], 0\\)/);
-assert.match(app, /apiKeyInput\\.value = ''/);
+assert.match(app, /fromDegrees\(villa\[1\], villa\[0\], 0\)/);
+assert.match(app, /fromDegrees\(town\[1\], town\[0\], 0\)/);
 
 const expectedRoute = [
   [22.381400, 114.270509],
