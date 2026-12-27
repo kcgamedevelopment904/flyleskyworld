@@ -159,7 +159,7 @@ function ensureViewer() {
     viewer.scene.skyAtmosphere.show = false;
     viewer.scene.screenSpaceCameraController.minimumZoomDistance = 35;
     viewer.scene.screenSpaceCameraController.maximumZoomDistance = 1800;
-    viewer.scene.screenSpaceCameraController.enableCollisionDetection = false;
+    viewer.scene.screenSpaceCameraController.enableCollisionDetection = true;
     addStudyOverlays();
     viewer.camera.flyTo({
       destination: Cesium.Cartesian3.fromDegrees(STUDY.centerLon, STUDY.centerLat, 850),
@@ -371,6 +371,24 @@ function bindUi() {
   window.addEventListener('resize', () => viewer?.resize());
 }
 
+async function waitForCesium() {
+  if (window.Cesium?.Viewer) return;
+  const script = document.querySelector('script[src*="Cesium.js"]');
+  if (!script) throw new Error('CesiumJS script element not found');
+  await new Promise((resolve, reject) => {
+    if (window.Cesium?.Viewer) return resolve();
+    script.addEventListener('load', resolve, { once: true });
+    script.addEventListener('error', reject, { once: true });
+  });
+  if (!window.Cesium?.Viewer) throw new Error('CesiumJS global is unavailable after script load');
+}
+
 bindUi();
-ensureViewer();
-if (viewer) viewer.camera.moveEnd.addEventListener(keepCameraNearStudyArea);
+waitForCesium().then(() => {
+  if (!ensureViewer()) return;
+  viewer.camera.moveEnd.addEventListener(keepCameraNearStudyArea);
+}).catch(() => {
+  setState('CesiumJS 程式庫未能載入');
+  setError('CesiumJS CDN 載入失敗。請檢查網絡後重新整理。');
+  showMapMessage('3D 引擎載入失敗', '無法下載 CesiumJS。此頁未有向地政總署發出資料請求。');
+});
