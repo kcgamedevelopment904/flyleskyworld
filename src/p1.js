@@ -508,9 +508,9 @@ function buildSeaGrid() {
   SEA.data = data;
 }
 buildSeaGrid();
-// Optional AWS Terrain Tiles (Terrarium). If offline/CORS-limited, use the seeded fallback below.
-const elevationTiles = new Map(), elevationPending = new Map();
-let elevationCenterKey = '', elevationRetryTimer = null, elevationSource = 'procedural fallback', elevationRefreshPending = false;
+// Optional AWS Terrain Tiles (Terrarium). The route tile is loaded first and exposed in FLYLE_DEBUG.
+const elevationTiles = new Map(), elevationPending = new Map(), elevationTileFailures = new Map();
+let elevationCenterKey = '', elevationRetryTimer = null, elevationSource = 'procedural fallback · DEM not yet verified', elevationRefreshPending = false;
 function refreshElevationWorld() {
   if (!G.ready || !elevationTiles.size) { elevationRefreshPending = true; return; }
   buildTerrain(terrainCenter.x, terrainCenter.z);
@@ -539,11 +539,19 @@ async function loadElevationTile(x, y, z = ACTIVE_DEM_ZOOM) {
       if (!res.ok) throw new Error(`DEM HTTP ${res.status}`);
       const bmp = await createImageBitmap(await res.blob());
       const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
-      const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(bmp, 0, 0); bmp.close?.();
-      const tile = { data: cx.getImageData(0, 0, cv.width, cv.height).data, width: cv.width, height: cv.height };
-      elevationTiles.set(key, tile);
-      while (elevationTiles.size > 100) elevationTiles.delete(elevationTiles.keys().next().value);
-      return tile;
+      const cx = cv.getContext('2d', { willReadFrequently: true });
+      try {
+        cx.drawImage(bmp, 0, 0);
+        const tile = { data: cx.getImageData(0, 0, cv.width, cv.height).data, width: cv.width, height: cv.height };
+        elevationTiles.set(key, tile);
+        elevationTileFailures.delete(key);
+        while (elevationTiles.size > 100) elevationTiles.delete(elevationTiles.keys().next().value);
+        return tile;
+      } finally { bmp.close?.(); }
+    } catch (error) {
+      elevationTileFailures.set(key, String(error && error.message ? error.message : error).slice(0, 180));
+      while (elevationTileFailures.size > 100) elevationTileFailures.delete(elevationTileFailures.keys().next().value);
+      throw error;
     } finally { clearTimeout(timeout); elevationPending.delete(key); }
   })();
   elevationPending.set(key, task);
@@ -556,7 +564,7 @@ function sampleElevation(lat, lon) {
   const n = t.n, fx = (lon + 180) / 360 * n - t.x;
   const r = clamp(lat, -85.0511, 85.0511) * DEG;
   const fy = (1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n - t.y;
-  // Bilinear interpolation smooths the elevation raster without blurring large landforms.
+  // Bilinear interpolation reduces visible stepping between DEM pixels.
   const px = clamp(fx * tile.width - 0.5, 0, tile.width - 1);
   const py = clamp(fy * tile.height - 0.5, 0, tile.height - 1);
   const x0 = Math.floor(px), y0 = Math.floor(py);
@@ -565,6 +573,19 @@ function sampleElevation(lat, lon) {
   const read = (x, y) => { const i = (y * tile.width + x) * 4; return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768; };
   return lerp(lerp(read(x0, y0), read(x1, y0), tx), lerp(read(x0, y1), read(x1, y1), tx), ty);
 }
+// OSM road corridor from the villa entrance via 普通道、萬年街 and 敬民街 to Sai Kung town centre.
+const SAIKUNG_TERRAIN_ROUTE = [
+  [22.381400, 114.270509],
+  [22.382149, 114.270999],
+  [22.381831, 114.271688],
+  [22.381593, 114.271988],
+  [22.381402, 114.272232],
+  [22.381891, 114.272684],
+  [22.381847, 114.272994],
+  [22.381590, 114.273326],
+  [22.381300, 114.273228]
+];
+
 async function loadElevationNeighborhood(lat, lon, radius = 3) {
   const t = elevationTileXY(lat, lon), center = t.z + '/' + t.x + '/' + t.y;
   if (center === elevationCenterKey) return;
@@ -575,6 +596,8 @@ async function loadElevationNeighborhood(lat, lon, radius = 3) {
     const x = t.x + dx, y = t.y + dy;
     if (x >= 0 && x < t.n && y >= 0 && y < t.n) jobs.push([x, y]);
   }
+  // Core route tile first; adjacent tiles follow by distance from the origin tile.
+  jobs.sort((a, b) => (Math.abs(a[0] - t.x) + Math.abs(a[1] - t.y)) - (Math.abs(b[0] - t.x) + Math.abs(b[1] - t.y)));
   let cursor = 0, loaded = 0, failed = 0;
   const workers = Array.from({ length: Math.min(6, jobs.length) }, async () => {
     while (cursor < jobs.length) {
@@ -585,12 +608,16 @@ async function loadElevationNeighborhood(lat, lon, radius = 3) {
   });
   await Promise.all(workers);
   if (elevationCenterKey !== center) return;
+  const coreLoaded = elevationTiles.has(center);
+  elevationSource = coreLoaded ? 'AWS Terrarium DEM · Sai Kung route covered' :
+    loaded > 0 ? 'partial AWS DEM · Sai Kung route using fallback' : 'procedural fallback · Sai Kung route DEM unavailable';
   if (loaded > 0) {
-    elevationSource = 'AWS Terrarium DEM';
-    if ($('load-label') && !G.ready) $('load-label').textContent = '載入全球實測高程瓦片 · 離線時自動使用程序地形';
+    if ($('load-label') && !G.ready) $('load-label').textContent = coreLoaded ?
+      '西貢別墅至市中心實測高程已載入' : '西貢部分高程已載入；主路線暫用備援地形';
     if (G.ready && typeof buildTerrain === 'function') {
       refreshElevationWorld();
-      toast('⛰️ 全球高程資料已套用；未載入區域以離線地形補足。', 'good');
+      toast(coreLoaded ? '⛰️ 西貢別墅至市中心實測高程已套用。' :
+        '⛰️ 部分 DEM 已載入；西貢主路線仍使用備援地形。', coreLoaded ? 'good' : 'warn');
     } else elevationRefreshPending = true;
   }
   if (failed > 0) {
@@ -602,6 +629,33 @@ async function loadElevationNeighborhood(lat, lon, radius = 3) {
       }
     }, 15000);
   }
+}
+function getSaiKungDemStatus() {
+  const routeTiles = [...new Set(SAIKUNG_TERRAIN_ROUTE.map(([lat, lon]) => {
+    const t = elevationTileXY(lat, lon);
+    return `${t.z}/${t.x}/${t.y}`;
+  }))];
+  const loaded = routeTiles.filter(key => elevationTiles.has(key));
+  const pending = routeTiles.filter(key => elevationPending.has(key));
+  const missing = routeTiles.filter(key => !elevationTiles.has(key));
+  return {
+    zoom: ACTIVE_DEM_ZOOM,
+    source: elevationSource,
+    cacheSize: elevationTiles.size,
+    pendingTileCount: elevationPending.size,
+    failedTileCount: elevationTileFailures.size,
+    routeCheckpointCount: SAIKUNG_TERRAIN_ROUTE.length,
+    routeTileCount: routeTiles.length,
+    loadedRouteTiles: loaded,
+    pendingRouteTiles: pending,
+    missingRouteTiles: missing,
+    failedRouteTiles: missing.filter(key => elevationTileFailures.has(key)).map(key => ({ key, error: elevationTileFailures.get(key) })),
+    checkpoints: SAIKUNG_TERRAIN_ROUTE.map(([lat, lon]) => ({
+      lat, lon,
+      tile: (() => { const t = elevationTileXY(lat, lon); return `${t.z}/${t.x}/${t.y}`; })(),
+      elevation: sampleElevation(lat, lon)
+    }))
+  };
 }
 function isSea(lat, lon) {
   if (lat < BBOX.s || lat > BBOX.n || lon < BBOX.w || lon > BBOX.e) return false;
@@ -630,7 +684,6 @@ function terrainHeight(x, z) {
     const dem = sampleElevation(lat, lon);
     h = dem === null ? 4 + fbm(x * 0.0016, z * 0.0016) * amp + fbm(x * 0.012, z * 0.012) * 2.2 : dem;
     if (nearVilla && dVilla < VILLA_R) h = lerp(26, h, smoothstep(46, VILLA_R, dVilla));
-    else if (nearVilla && dVilla < 240) h = lerp(h, 26, smoothstep(240, VILLA_R, dVilla) * 0.35);
   }
   if (nearVilla && drivewayReady && drivewaySamples.length) {
     let best = 1e9, by = h;
