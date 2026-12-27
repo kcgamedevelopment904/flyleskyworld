@@ -14,6 +14,8 @@ import {
   AIRPORT_BY_CODE, airportLabel, locatePlace, nearestAirport, DEM_TERRAIN_ZOOM, DEM_TERRAIN_URL
 } from './world-map-data.js';
 for (const _a of WORLD_AIRPORTS) AIRPORT_BY_CODE[_a[0]] = _a;
+// Keep the active DEM at high detail even with an older map-data bundle.
+const ACTIVE_DEM_ZOOM = Math.max(15, DEM_TERRAIN_ZOOM);
 
 // ---------------------------------------------------------------------------
 // 基本工具
@@ -466,6 +468,7 @@ function applyQuality() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.needsUpdate = true;
+  if (terrainMesh) buildTerrain(terrainCenter.x, terrainCenter.z);
 }
 
 // ---------------------------------------------------------------------------
@@ -517,14 +520,14 @@ function refreshElevationWorld() {
   }
   elevationRefreshPending = false;
 }
-function elevationTileXY(lat, lon, z = 15) {
+function elevationTileXY(lat, lon, z = ACTIVE_DEM_ZOOM) {
   const n = 2 ** z, safeLat = clamp(lat, -85.0511, 85.0511);
   const x = Math.floor((lon + 180) / 360 * n);
   const r = safeLat * DEG;
   const y = Math.floor((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n);
   return { x: clamp(x, 0, n - 1), y: clamp(y, 0, n - 1), z, n };
 }
-async function loadElevationTile(x, y, z = 15) {
+async function loadElevationTile(x, y, z = ACTIVE_DEM_ZOOM) {
   const key = `${z}/${x}/${y}`;
   if (elevationTiles.has(key)) return elevationTiles.get(key);
   if (elevationPending.has(key)) return elevationPending.get(key);
@@ -2701,8 +2704,14 @@ function buildAirportScene(ap) {
 let terrainMesh = null;
 let terrainCenter = { x: 1e9, z: 1e9 };
 function buildTerrain(cx = 0, cz = 0) {
-  const size = 2400, seg = 320;
-  if (terrainMesh) { scene.remove(terrainMesh); terrainMesh.geometry.dispose(); }
+  const size = 2400;
+  // Keep high detail on desktop while limiting vertex count on touch devices.
+  const seg = G.touch ? (G.quality === 'ultra' ? 192 : 128) : (G.quality === 'ultra' ? 320 : 192);
+  if (terrainMesh) {
+    scene.remove(terrainMesh);
+    terrainMesh.geometry.dispose();
+    terrainMesh.material.dispose();
+  }
   const geo = new THREE.PlaneGeometry(size, size, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;

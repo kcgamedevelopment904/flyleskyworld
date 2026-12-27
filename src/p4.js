@@ -5,8 +5,14 @@
 let terrainMesh = null;
 let terrainCenter = { x: 1e9, z: 1e9 };
 function buildTerrain(cx = 0, cz = 0) {
-  const size = 2400, seg = 160;
-  if (terrainMesh) { scene.remove(terrainMesh); terrainMesh.geometry.dispose(); }
+  const size = 2400;
+  // Keep high detail on desktop while limiting vertex count on touch devices.
+  const seg = G.touch ? (G.quality === 'ultra' ? 192 : 128) : (G.quality === 'ultra' ? 320 : 192);
+  if (terrainMesh) {
+    scene.remove(terrainMesh);
+    terrainMesh.geometry.dispose();
+    terrainMesh.material.dispose();
+  }
   const geo = new THREE.PlaneGeometry(size, size, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;

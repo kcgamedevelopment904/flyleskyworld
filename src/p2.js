@@ -119,6 +119,7 @@ function reindexWorld() {
 function makeRoadMesh(segs) {
   const pos = [], uv = [], idx = [];
   const yPos = [], yIdx = [], wPos = [], wIdx = [];
+  const edgePos = [], edgeIdx = [];
   const junctions = new Map();
   function addQuad(out, indices, points) {
     const base = out.length / 3;
@@ -154,14 +155,34 @@ function makeRoadMesh(segs) {
       if (!junctions.has(key)) junctions.set(key, { x, z, roads: [] });
       junctions.get(key).roads.push({ s, inwardX, inwardZ });
     }
-    // 兩條分開的雙黃實線，逐段加密並貼合每個當地地形樣本。
+    // Major roads: double yellow centre lines and white edge lines, sampled against DEM.
     if (s.major && len > 6) {
-      const steps = Math.max(1, Math.ceil(len / 10));
+      const steps = Math.max(1, Math.ceil(len / 8));
       for (const off of [-0.16, 0.16]) for (let i = 0; i < steps; i++) {
         const t0 = i / steps, t1 = (i + 1) / steps;
         const x0 = lerp(s.ax, s.bx, t0) + nx * off, z0 = lerp(s.az, s.bz, t0) + nz * off;
         const x1 = lerp(s.ax, s.bx, t1) + nx * off, z1 = lerp(s.az, s.bz, t1) + nz * off;
         addGroundQuad(yPos, yIdx, x0 - ex * 0.055, z0 - ez * 0.055, x1 + ex * 0.055, z1 + ez * 0.055, 0.085, 0.055);
+      }
+      for (const side of [-1, 1]) {
+        const edgeOffset = Math.max(0.25, hw - 0.28) * side;
+        for (let i = 0; i < steps; i++) {
+          const t0 = i / steps, t1 = (i + 1) / steps;
+          const x0 = lerp(s.ax, s.bx, t0) + nx * edgeOffset, z0 = lerp(s.az, s.bz, t0) + nz * edgeOffset;
+          const x1 = lerp(s.ax, s.bx, t1) + nx * edgeOffset, z1 = lerp(s.az, s.bz, t1) + nz * edgeOffset;
+          addGroundQuad(edgePos, edgeIdx, x0 - ex * 0.06, z0 - ez * 0.06, x1 + ex * 0.06, z1 + ez * 0.06, 0.09, 0.07);
+        }
+      }
+      if (s.w >= 12) {
+        const laneOffset = Math.min(2.0, hw * 0.42);
+        const dashCount = Math.max(1, Math.floor(len / 12));
+        for (const side of [-1, 1]) for (let i = 0; i < dashCount; i++) {
+          const t0 = (i * 12 + 1.5) / len, t1 = Math.min(1, (i * 12 + 6.5) / len);
+          if (t0 >= 1 || t1 <= t0) continue;
+          const x0 = lerp(s.ax, s.bx, t0) + nx * laneOffset * side, z0 = lerp(s.az, s.bz, t0) + nz * laneOffset * side;
+          const x1 = lerp(s.ax, s.bx, t1) + nx * laneOffset * side, z1 = lerp(s.az, s.bz, t1) + nz * laneOffset * side;
+          addGroundQuad(wPos, wIdx, x0, z0, x1, z1, 0.095, 0.065);
+        }
       }
     }
   }
@@ -194,6 +215,10 @@ function makeRoadMesh(segs) {
   if (wPos.length) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wPos, 3));
     g.setIndex(wIdx); g.computeVertexNormals(); group.add(new THREE.Mesh(g, MAT.lineW));
+  }
+  if (edgePos.length) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(edgePos, 3));
+    g.setIndex(edgeIdx); g.computeVertexNormals(); group.add(new THREE.Mesh(g, MAT.lineW));
   }
   return group;
 }
