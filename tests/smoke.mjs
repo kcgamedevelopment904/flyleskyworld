@@ -34,11 +34,11 @@ assert.match(engine, /const defaults = \{ motorway: 22/);
 assert.match(p2, /const defaults = \{ motorway: 22/);
 assert.match(engine, /Hong Kong road centre lines use white broken markings/);
 assert.match(p2, /Hong Kong road centre lines use white broken markings/);
-assert.match(engine, /major: r\.major !== assert.match(engine, /import \\{ eastKowloonBuildingBudget \\} from '\\.\\/src\\/east-kowloon-plan\\.js';/);
-assert.match(engine, /westKowloon \\? Math\\.round\\(base \\* 1\\.35\\) : eastKowloonBuildingBudget\\(base, lat, lon\\)/); \? r\.major : w >= 9/);
 assert.match(p2, /major: r\.major !== undefined \? r\.major : w >= 9/);
+assert.match(engine, /major: r\.major !== undefined \? r\.major : w >= 9/);
+assert.match(engine, /import \\{ eastKowloonBuildingBudget \\} from '\\.\\/src\\/east-kowloon-plan\\.js';/);
+assert.match(engine, /westKowloon \\? Math\\.round\\(base \\* 1\\.35\\) : eastKowloonBuildingBudget\\(base, lat, lon\\)/);
 assert.match(engine, /function buildingBudgetForArea\(lat, lon\)/);
-assert.match(engine, /westKowloon \? Math\.round\(base \* 1\.35\) : base/);
 assert.match(engine, /const buildingBudget = buildingBudgetForArea\(cla, clo\)/);
 assert.match(p2, /inWestKowloon \? Math\.round\(baseBudget \* 1\.5\) : baseBudget/);
 assert.match(engine, /West Kowloon is a particularly dense urban core/); // West Kowloon building density budget
