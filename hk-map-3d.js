@@ -4,6 +4,7 @@
 // ===========================================================================
 import * as THREE from 'three';
 import { eastKowloonBuildingBudget, prioritizeEastKowloonBuildings } from './src/east-kowloon-plan.js';
+import { generateProceduralBuildings } from './src/city-generation.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -1419,34 +1420,12 @@ function makeProceduralRoads(cx, cz, city) {
   return segs;
 }
 function makeProceduralBuildings(segs, cx, cz) {
-  const list = [];
-  for (const s of segs) {
-    if (list.length > 70) break;
-    const dx = s.bx - s.ax, dz = s.bz - s.az;
-    const len = Math.hypot(dx, dz);
-    const nx = -dz / len, nz = dx / len;
-    const steps = Math.floor(len / 46);
-    for (let i = 0; i < steps; i++) {
-      if (list.length > 70) break;
-      for (const side of [-1, 1]) {
-        const t = (i + 0.5) / steps;
-        const px = lerp(s.ax, s.bx, t) + nx * side * (s.w / 2 + rand(7, 15));
-        const pz = lerp(s.az, s.bz, t) + nz * side * (s.w / 2 + rand(7, 15));
-        if (Math.hypot(px - (cx * CHUNK + 400), pz - (cz * CHUNK + 400)) > 430) continue;
-        const w = rand(9, 20), d = rand(9, 18), h = rand(8, 46);
-        list.push({
-          h, t: pick(['residential', 'commercial', 'hotel']),
-          p: [
-            [proj.toLatLon(px - w / 2, pz - d / 2).lat, proj.toLatLon(px - w / 2, pz - d / 2).lon],
-            [proj.toLatLon(px + w / 2, pz - d / 2).lat, proj.toLatLon(px + w / 2, pz - d / 2).lon],
-            [proj.toLatLon(px + w / 2, pz + d / 2).lat, proj.toLatLon(px + w / 2, pz + d / 2).lon],
-            [proj.toLatLon(px - w / 2, pz + d / 2).lat, proj.toLatLon(px - w / 2, pz + d / 2).lon]
-          ]
-        });
-      }
-    }
-  }
-  return list;
+  // Deterministic fallback only: mapped OSM footprints always take priority.
+  return generateProceduralBuildings(segs, cx, cz, (x, z) => proj.toLatLon(x, z), {
+    chunkSize: CHUNK,
+    maxBuildings: 70,
+    edgeRadius: CHUNK * 0.5375
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -2022,7 +2001,7 @@ function updatePedestrians(dt) {
 }
 
 // ===========================================================================
-// Part 3 · 西貢台灣別墅、座駕、FLYLE、獅子、拖車、機場
+// Part 3 · 西貢海灣別墅、座駕、FLYLE、獅子、拖車、機場
 // ===========================================================================
 const MAT_CAR = {
   gold: new THREE.MeshPhysicalMaterial({ color: 0xffb81f, metalness: 0.45, roughness: 0.24, clearcoat: 1, clearcoatRoughness: 0.07, envMapIntensity: 1.5, emissive: 0x4a2a00, emissiveIntensity: 0.3 }),
@@ -2508,7 +2487,7 @@ function buildVilla() {
   // 山海平台
   addBox(g, 104, 8, 84, stone, -6, base - 4.2, 2);
   addBox(g, 106, 0.5, 86, white, -6, base - 0.25, 2);
-  // 三層現代台灣風格主別墅
+  // 三層現代海灣風格主別墅
   const hx = -18, hz = 4;
   for (let f = 0; f < 3; f++) {
     const y = base + f * 3.5;
@@ -2596,7 +2575,7 @@ function buildVilla() {
   roof.position.set(0, 8.9, 0); gate.add(roof);
   const roof2 = new THREE.Mesh(new THREE.BoxGeometry(18, 0.4, 2.8), new THREE.MeshStandardMaterial({ color: 0xb8872f, metalness: 0.7, roughness: 0.3 }));
   roof2.position.set(0, 9.4, 0); gate.add(roof2);
-  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(12, 3), new THREE.MeshBasicMaterial({ map: textPlaque('西貢台灣別墅', 'FLYLE 府邸 · SAI KUNG TAIWAN VILLA') }));
+  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(12, 3), new THREE.MeshBasicMaterial({ map: textPlaque('西貢海灣別墅', 'FLYLE 府邸 · SAI KUNG BAY VILLA') }));
   plaque.position.set(0, 6.9, 1.15); gate.add(plaque);
   const plaque2 = plaque.clone(); plaque2.rotation.y = Math.PI; plaque2.position.z = -1.15; gate.add(plaque2);
   for (const sx of [-1, 1]) {
@@ -3393,7 +3372,7 @@ function updateHUD(dt) {
     let street = '未命名道路';
     const rs = nearestRoadName(pos.x, pos.z);
     if (rs) street = rs.name;
-    if (Math.hypot(pos.x, pos.z) < 170) street = '西貢台灣別墅 · 私人海景車道';
+    if (Math.hypot(pos.x, pos.z) < 170) street = '西貢海灣別墅 · 私人海景車道';
     let district = placeCache.city;
     if (placeCache.co === 'HK') {
       let bd = 1e9, dn = '西貢';
@@ -3918,7 +3897,7 @@ function takePhoto() {
     const rs = nearestRoadName(playerCar.pos.x, playerCar.pos.z);
     const photo = {
       data, city: place.city, country: place.country,
-      street: rs ? rs.name : '西貢台灣別墅私人車道',
+      street: rs ? rs.name : '西貢海灣別墅私人車道',
       gps: `${lat.toFixed(5)}, ${lon.toFixed(5)}`,
       time: new Date().toLocaleString('zh-HK', { hour12: false }),
       mode: camUI.mode, filter: camUI.filter
@@ -4459,7 +4438,7 @@ function startGame() {
   setTimeout(() => $('intro').classList.remove('show'), 3000);
   setTimeout(() => document.body.classList.remove('cinema'), 4200);
   showSubtitle('FLYLE 已就座 · 副駕獅子正望向西貢海灣', 4200);
-  setTimeout(() => toast('<b>歡迎來到香港西貢台灣別墅</b><br>三層海景別墅、無邊際泳池與直升機坪已就緒。<br>踩下油門，沿盤山私人車道駛入西貢與全港真實路網。'), 1000);
+  setTimeout(() => toast('<b>歡迎來到香港西貢海灣別墅</b><br>三層海景別墅、無邊際泳池與直升機坪已就緒。<br>踩下油門，沿盤山私人車道駛入西貢與全港真實路網。'), 1000);
   setTimeout(() => toast('💡 <b>F</b> 下車／上車 · <b>P</b> 黃金手機 · <b>C</b> 視角 · <b>Shift</b> 渦輪 · <b>Space</b> 甩尾 · <b>H</b> 喇叭 · <b>R</b> 返回別墅'), 6200);
   saveState();
 }
@@ -4489,8 +4468,8 @@ function resetToVilla() {
   updateChunks(0, true);
   camera.position.set(villaSpawn.x - Math.sin(villaSpawn.yaw) * 9, villaSpawn.y + 3.6, villaSpawn.z - Math.cos(villaSpawn.yaw) * 9);
   clearNavigation();
-  toast('<b>🏡 已返回香港西貢台灣別墅</b><br>山海平台、無邊際泳池與獅子副駕已就緒。', 'good');
-  showSubtitle('西貢台灣別墅 · 私人海景車道', 2600);
+  toast('<b>🏡 已返回香港西貢海灣別墅</b><br>山海平台、無邊際泳池與獅子副駕已就緒。', 'good');
+  showSubtitle('西貢海灣別墅 · 私人海景車道', 2600);
   saveState();
 }
 async function boot() {
@@ -4504,7 +4483,7 @@ async function boot() {
   audio.enabled = G.audioOn;
   applyQuality();
   buildRain();
-  $('load-label').textContent = '正在建造西貢台灣別墅與私人海景車道…';
+  $('load-label').textContent = '正在建造西貢海灣別墅與私人海景車道…';
   $('load-progress').style.width = '6%';
   await new Promise(r => setTimeout(r, 30));
   buildVilla();
