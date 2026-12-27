@@ -4,7 +4,7 @@
 // ===========================================================================
 import * as THREE from 'three';
 import { eastKowloonBuildingBudget, prioritizeEastKowloonBuildings } from './src/east-kowloon-plan.js';
-import { generateProceduralBuildings } from './src/city-generation.js';
+import { generateProceduralBuildings, prioritizeSaiKungBuildings } from './src/city-generation.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -1453,8 +1453,13 @@ function buildChunk(cx, cz) {
     if (signs) group.add(signs);
     ch.roads = segs;
   }
-  if (data && data.buildings.length) buildings = data.buildings;
-  else if (segs.length && city) buildings = makeProceduralBuildings(segs, cx, cz);
+  if (data && data.buildings.length) {
+    buildings = data.buildings;
+    const chunkCenter = proj.toLatLon(cx * CHUNK + CHUNK / 2, cz * CHUNK + CHUNK / 2);
+    if (chunkCenter && inSaikung(chunkCenter.lat, chunkCenter.lon)) {
+      buildings = prioritizeSaiKungBuildings(buildings, (lat, lon) => proj.toWorld(lat, lon));
+    }
+  } else if (segs.length && city) buildings = makeProceduralBuildings(segs, cx, cz);
   const chunkGeoCenter = proj.toLatLon(cx * CHUNK + CHUNK / 2, cz * CHUNK + CHUNK / 2);
   buildings = prioritizeEastKowloonBuildings(buildings, chunkGeoCenter.lat, chunkGeoCenter.lon);
   ch.colliders = [];
