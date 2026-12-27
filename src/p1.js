@@ -3,6 +3,7 @@
 // Part 1 · 核心、音效合成、渲染器、天空天氣、地形海洋
 // ===========================================================================
 import * as THREE from 'three';
+import { generateProceduralBuildings } from './city-generation.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
