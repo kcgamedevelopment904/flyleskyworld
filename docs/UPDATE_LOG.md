@@ -1,6 +1,19 @@
 # 《FLYLE：巨星特首》更新日誌
 
-**日期：2026年12月27日**
+## 歷史更新：2026年12月27日以前
+
+### 2026年12月13日
+
+- **遊戲原型：** 建立 Three.js 瀏覽器 3D 駕駛遊戲、介面、香港地圖資料及音效資產。[提交 `e995ddd`](https://github.com/kcgamedevelopment904/flyleskyworld/commit/e995ddd306aeebf2b521b93b56765d704b8c70b8)
+- **GitHub Pages：** 加入 main/root Pages 設定流程及 Pages 部署 workflow，之後同日移除兩個臨時 workflow。這些提交記錄了設定檔的新增和刪除，沒有證明當日部署成功。[設定 `ac38325`](https://github.com/kcgamedevelopment904/flyleskyworld/commit/ac383252506776ff0c5fe6610c6b01dd56acb3e0)・[部署 workflow `953c7b4`](https://github.com/kcgamedevelopment904/flyleskyworld/commit/953c7b42d940ebd18c9734d2cfab43753f820246)・[清理 `617995c`](https://github.com/kcgamedevelopment904/flyleskyworld/commit/617995ccd6ebddd5810e0e2e1c55dc6447032cc9)
+- **道路與別墅車道：** 調整道路貼地、別墅車道出口與碰撞設定，並改善道路標誌、路口斑馬線及 OSM 分塊更新邏輯。[提交 `3d57445`](https://github.com/kcgamedevelopment904/flyleskyworld/commit/3d57445e668f55534efbab6c7b1dfaa592516341)
+- **DEM、步行與手機功能：** 加入可選 Terrarium 高程瓦片及程序地形後備，並加入步行／駕駛切換、FLYLEgram 動態、遊戲內 ctOS 模擬功能及手機 HUD 調整。這些變更依提交差異記錄，未在該提交中驗證執行效果。[提交 `896c49d`](https://github.com/kcgamedevelopment904/flyleskyworld/commit/896c49d931d7671100005dfe366c08d105b03f79)
+
+以上六筆提交未找到可核實的 PR 關聯，因此本段按 GitHub commit 記錄整理。
+
+---
+
+## 2026年12月27日
 
 ## 一、今日完成的更新
 
