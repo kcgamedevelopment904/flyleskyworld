@@ -39,7 +39,9 @@ export function createHKGTAT0Streamer({ THREE, project, terrainHeight, chunkSize
   let manifestPromise = null;
   let requestId = 0;
   const pending = new Map();
-  const activeChunks = new Set();
+  // Each active chunk owns its network abort controller. The map identity also
+  // prevents an old request from attaching into a newly-created chunk at same cx/cz.
+  const activeChunks = new Map();
 
   function readManifest() {
     if (!manifestPromise) {
@@ -104,9 +106,15 @@ export function createHKGTAT0Streamer({ THREE, project, terrainHeight, chunkSize
 
   async function loadChunk(cx, cz, targetGroup) {
     const key = cx + ':' + cz;
-    activeChunks.add(key);
+    const previous = activeChunks.get(key);
+    previous?.abort();
+    const controller = new AbortController();
+    activeChunks.set(key, controller);
+    const isCurrent = () => activeChunks.get(key) === controller && !!targetGroup.parent;
+
     try {
       const manifest = await readManifest();
+      if (!isCurrent()) return { loaded: 0, skipped: 0, reason: 'chunk-disposed' };
       if (manifest.status !== 'ready') {
         return { loaded: 0, skipped: manifest.assets.length, reason: manifest.status };
       }
@@ -126,20 +134,22 @@ export function createHKGTAT0Streamer({ THREE, project, terrainHeight, chunkSize
       }
 
       const selected = await selectAssets(projected, cx, cz);
-      if (!activeChunks.has(key) || !targetGroup.parent) {
-        return { loaded: 0, skipped: selected.length, reason: 'chunk-disposed' };
-      }
+      if (!isCurrent()) return { loaded: 0, skipped: selected.length, reason: 'chunk-disposed' };
 
       let loaded = 0;
       for (const asset of selected) {
-        if (!activeChunks.has(key) || !targetGroup.parent) break;
+        if (!isCurrent()) break;
         try {
-          // Asset paths are authored relative to the published game page.
+          // GLB files should be self-contained (embedded buffers and textures)
+          // so one AbortController can cancel the complete asset download.
           const assetUrl = new URL(asset.glb, document.baseURI).href;
-          const gltf = await new Promise((resolve, reject) => {
-            loader.load(assetUrl, resolve, undefined, reject);
-          });
-          if (!activeChunks.has(key) || !targetGroup.parent) {
+          const response = await fetch(assetUrl, { signal: controller.signal, cache: 'force-cache' });
+          if (!response.ok) throw new Error('GLB HTTP ' + response.status);
+          const bytes = await response.arrayBuffer();
+          if (!isCurrent()) break;
+          const basePath = new URL('.', assetUrl).href;
+          const gltf = await loader.parseAsync(bytes, basePath);
+          if (!isCurrent()) {
             disposeTree(gltf.scene);
             break;
           }
@@ -165,21 +175,32 @@ export function createHKGTAT0Streamer({ THREE, project, terrainHeight, chunkSize
           targetGroup.add(model);
           loaded++;
         } catch (error) {
+          if (error?.name === 'AbortError' || controller.signal.aborted) break;
           console.warn('[FLYLE HKGTAT0] asset load failed:', asset.id, error);
         }
       }
-      return { loaded, skipped: selected.length - loaded, reason: 'complete' };
+      return {
+        loaded,
+        skipped: selected.length - loaded,
+        reason: isCurrent() ? 'complete' : 'chunk-disposed'
+      };
     } catch (error) {
+      if (error?.name === 'AbortError' || controller.signal.aborted) {
+        return { loaded: 0, skipped: 0, reason: 'chunk-disposed' };
+      }
       console.warn('[FLYLE HKGTAT0] manifest/worker unavailable:', error);
       return { loaded: 0, skipped: 0, reason: 'pipeline-unavailable' };
     }
   }
 
   function disposeChunk(cx, cz) {
-    activeChunks.delete(cx + ':' + cz);
+    const key = cx + ':' + cz;
+    activeChunks.get(key)?.abort();
+    activeChunks.delete(key);
   }
 
   function dispose() {
+    for (const controller of activeChunks.values()) controller.abort();
     activeChunks.clear();
     if (worker) worker.terminate();
     worker = null;
