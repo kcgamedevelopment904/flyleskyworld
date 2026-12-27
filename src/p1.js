@@ -510,7 +510,7 @@ function buildSeaGrid() {
 buildSeaGrid();
 // Optional AWS Terrain Tiles (Terrarium). If offline/CORS-limited, use the seeded fallback below.
 const elevationTiles = new Map(), elevationPending = new Map();
-let elevationCenterKey = '', elevationSource = 'procedural fallback', elevationRefreshPending = false;
+let elevationCenterKey = '', elevationRetryTimer = null, elevationSource = 'procedural fallback', elevationRefreshPending = false;
 function refreshElevationWorld() {
   if (!G.ready || !elevationTiles.size) { elevationRefreshPending = true; return; }
   buildTerrain(terrainCenter.x, terrainCenter.z);
@@ -566,23 +566,41 @@ function sampleElevation(lat, lon) {
   return lerp(lerp(read(x0, y0), read(x1, y0), tx), lerp(read(x0, y1), read(x1, y1), tx), ty);
 }
 async function loadElevationNeighborhood(lat, lon, radius = 2) {
-  const t = elevationTileXY(lat, lon), center = `${t.z}/${t.x}/${t.y}`;
+  const t = elevationTileXY(lat, lon), center = t.z + '/' + t.x + '/' + t.y;
   if (center === elevationCenterKey) return;
+  if (elevationRetryTimer) { clearTimeout(elevationRetryTimer); elevationRetryTimer = null; }
   elevationCenterKey = center;
   const jobs = [];
   for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx++) {
     const x = t.x + dx, y = t.y + dy;
-    if (x >= 0 && x < t.n && y >= 0 && y < t.n) jobs.push(loadElevationTile(x, y, t.z));
+    if (x >= 0 && x < t.n && y >= 0 && y < t.n) jobs.push([x, y]);
   }
-  const result = await Promise.allSettled(jobs);
+  let cursor = 0, loaded = 0, failed = 0;
+  const workers = Array.from({ length: Math.min(4, jobs.length) }, async () => {
+    while (cursor < jobs.length) {
+      const job = jobs[cursor++];
+      try { await loadElevationTile(job[0], job[1], t.z); loaded++; }
+      catch (error) { failed++; }
+    }
+  });
+  await Promise.all(workers);
   if (elevationCenterKey !== center) return;
-  if (result.some(r => r.status === 'fulfilled')) {
+  if (loaded > 0) {
     elevationSource = 'AWS Terrarium DEM';
     if ($('load-label') && !G.ready) $('load-label').textContent = '載入全球實測高程瓦片 · 離線時自動使用程序地形';
     if (G.ready && typeof buildTerrain === 'function') {
       refreshElevationWorld();
       toast('⛰️ 全球高程資料已套用；未載入區域以離線地形補足。', 'good');
     } else elevationRefreshPending = true;
+  }
+  if (failed > 0) {
+    elevationRetryTimer = setTimeout(() => {
+      elevationRetryTimer = null;
+      if (elevationCenterKey === center) {
+        elevationCenterKey = '';
+        loadElevationNeighborhood(lat, lon, radius).catch(() => {});
+      }
+    }, 15000);
   }
 }
 function isSea(lat, lon) {
