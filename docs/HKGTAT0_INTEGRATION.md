@@ -29,7 +29,7 @@
 - 不下載或載入整個 866MB repo。
 - 不從 GitHub 預覽頁直接讀取 FBX。
 - Worker 只做資料篩選；WebGL/Three.js 建模仍在主執行緒。
-- 每個 chunk 卸載時取消未完成的載入，既有 Three.js 地圖和遊戲系統保持原樣。
+- 每個 chunk 卸載時以 AbortController 中止尚未完成的 GLB 網絡下載；GLB 必須內嵌貼圖和 buffer，避免外部子資源無法一併取消。既有 Three.js 地圖和遊戲系統保持原樣。
 - 目前 manifest 為空，沒有任何 HKGTAT0 模型會進入正式遊戲。
 
 
