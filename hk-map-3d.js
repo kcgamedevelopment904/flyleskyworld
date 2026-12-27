@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { eastKowloonBuildingBudget, prioritizeEastKowloonBuildings } from './src/east-kowloon-plan.js';
 import { generateProceduralBuildings, prioritizeSaiKungBuildings } from './src/city-generation.js';
 import { projectBuildingFootprint } from './src/building-footprints.js';
-import { buildSaiKungSidewalks, saiKungLandmarksForChunk } from './src/saikung-streetscape.js';
+import { buildSaiKungSidewalks, saiKungLandmarksForChunk, buildSaiKungWindowPlacements } from './src/saikung-streetscape.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -848,6 +848,7 @@ const MAT = {
   trunk: new THREE.MeshStandardMaterial({ color: 0x5b4630, roughness: 1 }),
   leaf: new THREE.MeshStandardMaterial({ color: 0x2f5a2b, roughness: 1 }),
   pole: new THREE.MeshStandardMaterial({ color: 0x8d949a, roughness: 0.6, metalness: 0.5 }),
+  windowFrame: new THREE.MeshStandardMaterial({ color: 0x424b50, roughness: 0.55, metalness: 0.28 }),
   tyre: new THREE.MeshStandardMaterial({ color: 0x101012, roughness: 0.95 }),
   rim: new THREE.MeshStandardMaterial({ color: 0xc9ccd2, roughness: 0.25, metalness: 0.9 }),
   lightW: new THREE.MeshBasicMaterial({ color: 0xfff6d8 }),
@@ -1182,6 +1183,8 @@ function buildingBudgetForArea(lat, lon) {
 }
 function makeBuildingsMesh(buildings) {
   const geos = [];
+  const windowPlacements = [];
+  const townCenter = proj.toWorld(22.3812, 114.2733);
   let count = 0;
   for (const b of buildings) {
     if (!b.p || b.p.length < 3) continue;
@@ -1192,6 +1195,10 @@ function makeBuildingsMesh(buildings) {
     const cw = proj.toWorld(cla, clo);
     const base = terrainHeight(cw.x, cw.z) - 0.15;
     let h = clamp(b.h || 6, 2.8, 150);
+    if (inSaikung(cla, clo) && Math.hypot(cw.x - townCenter.x, cw.z - townCenter.z) <= 900 && windowPlacements.length < 5000) {
+      const details = buildSaiKungWindowPlacements(b, (lat, lon) => proj.toWorld(lat, lon), base, { height: h, maxWindows: Math.min(96, 5000 - windowPlacements.length) });
+      windowPlacements.push(...details);
+    }
     // Preserve surveyed tower heights near the player; never flatten the city skyline.
     const footprint = [];
     for (const p of b.p) {
@@ -1259,7 +1266,24 @@ function makeBuildingsMesh(buildings) {
   if (!merged) return null;
   const mesh = new THREE.Mesh(merged, MAT.building);
   mesh.castShadow = true; mesh.receiveShadow = true;
-  return mesh;
+  const result = new THREE.Group();
+  result.add(mesh);
+  if (windowPlacements.length) {
+    const frames = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 0.09), MAT.windowFrame, windowPlacements.length);
+    const windows = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 0.045), MAT.glass, windowPlacements.length);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < windowPlacements.length; i++) {
+      const p = windowPlacements[i];
+      dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(0, p.yaw, 0);
+      dummy.scale.set(p.width + 0.14, p.height + 0.14, 1); dummy.updateMatrix(); frames.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(p.x + p.normalX * 0.06, p.y, p.z + p.normalZ * 0.06);
+      dummy.scale.set(p.width, p.height, 1); dummy.updateMatrix(); windows.setMatrixAt(i, dummy.matrix);
+    }
+    frames.instanceMatrix.needsUpdate = true; windows.instanceMatrix.needsUpdate = true;
+    frames.computeBoundingSphere(); windows.computeBoundingSphere();
+    result.add(frames, windows);
+  }
+  return result;
 }
 
 // ---------------------------------------------------------------------------
