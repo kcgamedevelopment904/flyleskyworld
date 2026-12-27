@@ -107,3 +107,4 @@ assert.match(p2, /buildSaiKungSidewalks\(segs, townCenter\)/, 'source Part 2 con
 assert.match(streetscape, /SAI KUNG PIER/, 'Sai Kung Pier landmark sign is present');
 assert.match(streetscape, /SAI KUNG TOWN HALL/, 'Sai Kung Town Hall landmark sign is present');
 assert.match(engine, /Occasional external air-conditioner housing/, 'building facade texture includes local facade details');
+assert.match(engine, /new THREE.InstancedMesh\(new THREE.BoxGeometry\(1, 1, 0.045\), MAT.glass/, 'Sai Kung windows are rendered as instanced 3D geometry');
