@@ -289,13 +289,24 @@ function facadeTexture() {
   facadeTex = t;
   return t;
 }
+function buildingBudgetForArea(lat, lon) {
+  const westKowloon = lat >= 22.285 && lat <= 22.345 && lon >= 114.13 && lon <= 114.205;
+  const base = G.quality === 'ultra' ? 720 : G.quality === 'high' ? 560 : 360;
+  // West Kowloon is a particularly dense urban core; retain more mapped footprints there.
+  return westKowloon ? Math.round(base * 1.35) : base;
+}
 function makeBuildingsMesh(buildings) {
   const geos = [];
   let count = 0;
   for (const b of buildings) {
-    if (count++ > 240 || !b.p || b.p.length < 3) continue;
+    if (!b.p || b.p.length < 3) continue;
     const c = b.p.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);
     const cla = c[0] / b.p.length, clo = c[1] / b.p.length;
+    const baseBudget = G.quality === 'ultra' ? 240 : G.quality === 'high' ? 200 : 160;
+    const inWestKowloon = cla >= 22.285 && cla <= 22.345 && clo >= 114.13 && clo <= 114.205;
+    const buildingBudget = inWestKowloon ? Math.round(baseBudget * 1.5) : baseBudget;
+    if (count >= buildingBudget) continue;
+    count++;
     const cw = proj.toWorld(cla, clo);
     const base = terrainHeight(cw.x, cw.z) - 1.2;
     let h = clamp(b.h || 6, 2.8, 150);
