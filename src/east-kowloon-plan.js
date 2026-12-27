@@ -2,7 +2,8 @@
  * FLYLE East Kowloon phased map plan.
  *
  * Bounds are geographic work envelopes for prioritising streamed map detail,
- * not legal district boundaries. The engine's WGS84 origin is not changed.
+ * not legal district boundaries. Overlapping envelopes are resolved by the
+ * nearest region centre so adjacent parts do not mask one another.
  */
 
 export const EAST_KOWLOON_REGIONS = Object.freeze([
@@ -26,7 +27,15 @@ export const EAST_KOWLOON_REGIONS = Object.freeze([
     part: 2,
     name: '九龍灣及牛頭角',
     bounds: Object.freeze({ south: 22.305, north: 22.335, west: 114.205, east: 114.245 }),
-    landmarks: Object.freeze(['九龍灣商業區', '德福花園一帶', '牛頭角市區'])
+    landmarks: Object.freeze([
+      '德福廣場及德福花園',
+      'MegaBox',
+      '企業廣場',
+      '九龍灣工業區',
+      '牛頭角市中心及住宅區',
+      '九龍灣公園及運動場'
+    ]),
+    detailMultiplier: 1.25
   },
   {
     id: 'kwun-tong',
@@ -46,12 +55,21 @@ export const EAST_KOWLOON_REGIONS = Object.freeze([
 
 export function getEastKowloonRegion(lat, lon) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-  // Part 1 wins in the small overlap near Kai Tak so the active work area
-  // is consistently identified while its surrounding road network is loaded.
-  return EAST_KOWLOON_REGIONS.find(({ bounds }) =>
+  const matches = EAST_KOWLOON_REGIONS.filter(({ bounds }) =>
     lat >= bounds.south && lat <= bounds.north &&
     lon >= bounds.west && lon <= bounds.east
-  ) || null;
+  );
+  if (!matches.length) return null;
+
+  // Work envelopes overlap at district edges. Select the nearest centre rather
+  // than allowing array order to classify all overlap as Part 1.
+  const lonScale = Math.cos(lat * Math.PI / 180);
+  const distanceToCentre = ({ bounds }) => {
+    const centreLat = (bounds.south + bounds.north) / 2;
+    const centreLon = (bounds.west + bounds.east) / 2;
+    return Math.hypot(lat - centreLat, (lon - centreLon) * lonScale);
+  };
+  return matches.sort((a, b) => distanceToCentre(a) - distanceToCentre(b))[0];
 }
 
 export function eastKowloonBuildingBudget(baseBudget, lat, lon) {
