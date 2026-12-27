@@ -13,11 +13,11 @@ for (const [name, source] of [['engine', engine], ['src/p1', p1]]) {
   assert.match(source, /function elevationTileXY\(lat, lon, z = ACTIVE_DEM_ZOOM\)/, name + ': tile index uses shared zoom');
   assert.match(source, /async function loadElevationTile\(x, y, z = ACTIVE_DEM_ZOOM\)/, name + ': tile loader uses shared zoom');
   assert.match(source, /Bilinear interpolation|Bilinear interpolation smooths/, name + ': bilinear DEM sampling');
-  assert.match(source, /loadElevationNeighborhood\(lat, lon, radius = 2\)/, name + ': surrounding tile coverage');
+  assert.match(source, /loadElevationNeighborhood\(lat, lon, radius = 3\)/, name + ': surrounding tile coverage');
 }
 assert.match(data, /export const DEM_TERRAIN_URL = 'https:\/\/elevation-tiles-prod\.s3\.amazonaws\.com\/terrarium/);
-assert.match(engine, /const seg = G\.touch \? \(G\.quality === 'ultra' \? 192 : 128\) : \(G\.quality === 'ultra' \? 320 : 192\)/);
-assert.match(p4, /const seg = G\.touch \? \(G\.quality === 'ultra' \? 192 : 128\) : \(G\.quality === 'ultra' \? 320 : 192\)/);
+assert.match(engine, /const seg = G\\.touch \\? \\(G\\.quality === 'ultra' \\? 224 : 160\\) : \\(G\\.quality === 'ultra' \\? 384 : 256\\)/);
+assert.match(p4, /const seg = G\\.touch \\? \\(G\\.quality === 'ultra' \\? 224 : 160\\) : \\(G\\.quality === 'ultra' \\? 384 : 256\\)/);
 assert.match(engine, /terrainMesh\.material\.dispose\(\)/);
 assert.match(p4, /terrainMesh\.material\.dispose\(\)/);
 assert.match(engine, /const edgePos = \[\], edgeIdx = \[\]/);
@@ -26,8 +26,8 @@ assert.match(engine, /Wide carriageways receive broken white lane separators|if 
 assert.match(p2, /if \(s\.w >= 12\)/);
 assert.match(engine, /elevationRetryTimer = setTimeout/);
 assert.match(p1, /elevationRetryTimer = setTimeout/);
-assert.match(engine, /Math\.min\(4, jobs\.length\)/);
-assert.match(p1, /Math\.min\(4, jobs\.length\)/);
+assert.match(engine, /Math\\.min\\(6, jobs\\.length\\)/);
+assert.match(p1, /Math\\.min\\(6, jobs\\.length\\)/);
 assert.match(engine, /function osmRoadWidth\(tags\)/);
 assert.match(p2, /function osmRoadWidth\(tags\)/);
 assert.match(engine, /const defaults = \{ motorway: 22/);
