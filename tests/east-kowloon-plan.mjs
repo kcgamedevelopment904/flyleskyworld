@@ -21,8 +21,10 @@ assert.equal(eastKowloonBuildingBudget(720, 22.32, 114.22), 900);
 assert.equal(eastKowloonBuildingBudget(720, 22.30, 114.24), 720);
 assert.throws(() => eastKowloonBuildingBudget(-1, 22.32, 114.205), RangeError);
 
-const ordinaryTower = { name: 'Unnamed Tower', t: 'commercial', h: 150, levels: 45, priority: 0 };
-const kaiTakStadium = { name: '啟德主場館', t: 'sports', h: 22, levels: 7, priority: 90 };
+const ordinaryTower = { name: 'Unnamed Tower', t: 'commercial', h: 150, levels: 45, priority: 0,
+  p: [[22.326, 114.210], [22.326, 114.211], [22.327, 114.211]] };
+const kaiTakStadium = { name: '啟德主場館', t: 'sports', h: 22, levels: 7, priority: 90,
+  p: [[22.320, 114.200], [22.320, 114.201], [22.321, 114.201]] };
 const ordered = prioritizeEastKowloonBuildings(
   [ordinaryTower, kaiTakStadium],
   22.325,
