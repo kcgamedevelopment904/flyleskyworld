@@ -1,10 +1,10 @@
-# FLYLE — Sai Kung villa spawn and terrain priority
+# FLYLE — Sai Kung Bay Villa spawn and terrain priority
 
 ## Priority
-Sai Kung villa spawn and the drive from the villa toward Sai Kung town are the acceptance focus before East Kowloon Part 2. No Part 2 implementation is included in this change.
+Sai Kung Bay Villa spawn and the drive from the villa toward Sai Kung town are the acceptance focus before East Kowloon Part 2. No Part 2 implementation is included in this change.
 
 ## Fixed location and gameplay constraints
-- Keep the fictional Sai Kung Taiwan Villa geographic origin at 22.3814, 114.2705.
+- Keep the fictional Sai Kung Bay Villa geographic origin at 22.3814, 114.2705.
 - Keep the vehicle spawn inside the villa gate at local position x=0, z=45, facing the private driveway.
 - Do not change the WGS84 projection origin, vehicle physics, flight systems, phone/HUD, or world streaming.
 
