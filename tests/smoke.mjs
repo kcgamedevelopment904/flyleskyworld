@@ -16,8 +16,8 @@ for (const [name, source] of [['engine', engine], ['src/p1', p1]]) {
   assert.match(source, /loadElevationNeighborhood\(lat, lon, radius = 3\)/, name + ': surrounding tile coverage');
 }
 assert.match(data, /export const DEM_TERRAIN_URL = 'https:\/\/elevation-tiles-prod\.s3\.amazonaws\.com\/terrarium/);
-assert.match(engine, /const seg = G\\.touch \\? \\(G\\.quality === 'ultra' \\? 224 : 160\\) : \\(G\\.quality === 'ultra' \\? 384 : 256\\)/);
-assert.match(p4, /const seg = G\\.touch \\? \\(G\\.quality === 'ultra' \\? 224 : 160\\) : \\(G\\.quality === 'ultra' \\? 384 : 256\\)/);
+assert.match(engine, /const seg = G\.touch \? \(G\.quality === 'ultra' \? 224 : 160\) : \(G\.quality === 'ultra' \? 384 : 256\)/);
+assert.match(p4, /const seg = G\.touch \? \(G\.quality === 'ultra' \? 192 : 128\) : \(G\.quality === 'ultra' \? 320 : 192\)/);
 assert.match(engine, /terrainMesh\.material\.dispose\(\)/);
 assert.match(p4, /terrainMesh\.material\.dispose\(\)/);
 assert.match(engine, /const edgePos = \[\], edgeIdx = \[\]/);
@@ -26,8 +26,8 @@ assert.match(engine, /Wide carriageways receive broken white lane separators|if 
 assert.match(p2, /if \(s\.w >= 12\)/);
 assert.match(engine, /elevationRetryTimer = setTimeout/);
 assert.match(p1, /elevationRetryTimer = setTimeout/);
-assert.match(engine, /Math\\.min\\(6, jobs\\.length\\)/);
-assert.match(p1, /Math\\.min\\(6, jobs\\.length\\)/);
+assert.match(engine, /Math\.min\(6, jobs\.length\)/);
+assert.match(p1, /Math\.min\(6, jobs\.length\)/);
 assert.match(engine, /function osmRoadWidth\(tags\)/);
 assert.match(p2, /function osmRoadWidth\(tags\)/);
 assert.match(engine, /const defaults = \{ motorway: 22/);
@@ -54,3 +54,13 @@ assert.match(engine, /Math\.min\(6, jobs\.length\)/, 'DEM tile loading concurren
 assert.match(p1, /while \(elevationTiles\.size > 100\)/, 'p1 DEM cache stays in sync');
 assert.match(p1, /loadElevationNeighborhood\(lat, lon, radius = 3\)/, 'p1 DEM neighborhood stays in sync');
 assert.match(engine, /G\.quality === 'ultra' \? 224 : 160\) : \(G\.quality === 'ultra' \? 384 : 256\)/, 'higher terrain mesh resolution');
+
+assert.match(engine, /elevationTileFailures = new Map\(\)/, 'DEM failures are retained for diagnostics');
+assert.match(engine, /const coreLoaded = elevationTiles\.has\(center\)/, 'DEM source reflects the actual Sai Kung core tile');
+assert.match(engine, /jobs\.sort\(\(a, b\)/, 'DEM loads the villa-to-town core tile first');
+assert.match(engine, /function getSaiKungDemStatus\(\)/, 'Sai Kung route DEM status is inspectable at runtime');
+assert.match(engine, /get demStatus\(\) \{ return getSaiKungDemStatus\(\); \}/, 'debug API exposes Sai Kung DEM route status');
+assert.match(engine, /const SAIKUNG_TERRAIN_ROUTE = \[/, 'villa-to-town OSM corridor checkpoints are defined');
+assert.doesNotMatch(engine, /else if \(nearVilla && dVilla < 240\)/, 'villa terrain blend has no 78m edge discontinuity');
+assert.doesNotMatch(p1, /else if \(nearVilla && dVilla < 240\)/, 'p1 villa terrain blend has no 78m edge discontinuity');
+assert.match(p1, /const coreLoaded = elevationTiles\.has\(center\)/, 'p1 DEM source reflects core tile status');
