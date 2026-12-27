@@ -4560,18 +4560,35 @@ function resetToVilla() {
   saveState();
 }
 async function boot() {
-  document.body.classList.toggle('touch', G.touch);
-  setupInput();
-  bindPhoneUI();
-  updateClock();
-  setInterval(updateClock, 20000);
-  renderSettingsUI();
-  setOrigin(VILLA.lat, VILLA.lon);
-  audio.enabled = G.audioOn;
-  applyQuality();
-  buildRain();
+  // Report each synchronous startup stage before running it. This makes a
+  // blocked operation visible instead of leaving the loading screen at 0%.
+  const startupCheckpoint = async (label, pct, task) => {
+    $('load-label').textContent = '啟動檢查：' + label;
+    $('load-progress').style.width = pct + '%';
+    $('load-pct').textContent = pct + '%';
+    await new Promise(resolve => setTimeout(resolve, 0));
+    task();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  };
+  await startupCheckpoint('準備裝置介面', 1, () => {
+    document.body.classList.toggle('touch', G.touch);
+    setupInput();
+  });
+  await startupCheckpoint('連接黃金手機介面', 2, () => bindPhoneUI());
+  await startupCheckpoint('初始化遊戲時鐘', 3, () => {
+    updateClock();
+    setInterval(updateClock, 20000);
+  });
+  await startupCheckpoint('載入設定介面', 4, () => renderSettingsUI());
+  await startupCheckpoint('設定西貢地圖原點', 5, () => setOrigin(VILLA.lat, VILLA.lon));
+  await startupCheckpoint('套用畫質與音效', 6, () => {
+    audio.enabled = G.audioOn;
+    applyQuality();
+  });
+  await startupCheckpoint('建立天氣與雨景', 7, () => buildRain());
   $('load-label').textContent = '正在建造西貢海灣別墅與私人海景車道…';
-  $('load-progress').style.width = '6%';
+  $('load-progress').style.width = '8%';
+  $('load-pct').textContent = '8%';
   await new Promise(r => setTimeout(r, 30));
   buildVilla();
   spawnPlayerCar(G.carId, villaSpawn.x, villaSpawn.z, villaSpawn.yaw);
