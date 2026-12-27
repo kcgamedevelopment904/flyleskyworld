@@ -14,7 +14,7 @@ assert.match(manifest.status, /awaiting-license-and-georeference-audit/);
 assert.deepEqual(manifest.assets, [], 'no unverified source assets may be activated');
 
 // Every model needs verified reuse rights and a web-ready GLB.
-assert.match(streamer, /asset\.license\?\.status === 'verified'/);
+assert.match(streamer, /asset\.license\?\.status !== 'verified'/);
 assert.match(streamer, /asset\.glb\.toLowerCase\(\)\.endsWith\('\.glb'\)/);
 assert.match(streamer, /loader\.parseAsync\(bytes, basePath\)/);
 assert.match(streamer, /new URL\(asset\.glb, document\.baseURI\)/);
