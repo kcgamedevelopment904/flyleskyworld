@@ -98,7 +98,7 @@ function startGame() {
   setTimeout(() => $('intro').classList.remove('show'), 3000);
   setTimeout(() => document.body.classList.remove('cinema'), 4200);
   showSubtitle('FLYLE 已就座 · 副駕獅子正望向西貢海灣', 4200);
-  setTimeout(() => toast('<b>歡迎來到香港西貢台灣別墅</b><br>三層海景別墅、無邊際泳池與直升機坪已就緒。<br>踩下油門，沿盤山私人車道駛入西貢與全港真實路網。'), 1000);
+  setTimeout(() => toast('<b>歡迎來到香港西貢海灣別墅</b><br>三層海景別墅、無邊際泳池與直升機坪已就緒。<br>踩下油門，沿盤山私人車道駛入西貢與全港真實路網。'), 1000);
   setTimeout(() => toast('💡 <b>F</b> 下車／上車 · <b>P</b> 黃金手機 · <b>C</b> 視角 · <b>Shift</b> 渦輪 · <b>Space</b> 甩尾 · <b>H</b> 喇叭 · <b>R</b> 返回別墅'), 6200);
   saveState();
 }
@@ -128,8 +128,8 @@ function resetToVilla() {
   updateChunks(0, true);
   camera.position.set(villaSpawn.x - Math.sin(villaSpawn.yaw) * 9, villaSpawn.y + 3.6, villaSpawn.z - Math.cos(villaSpawn.yaw) * 9);
   clearNavigation();
-  toast('<b>🏡 已返回香港西貢台灣別墅</b><br>山海平台、無邊際泳池與獅子副駕已就緒。', 'good');
-  showSubtitle('西貢台灣別墅 · 私人海景車道', 2600);
+  toast('<b>🏡 已返回香港西貢海灣別墅</b><br>山海平台、無邊際泳池與獅子副駕已就緒。', 'good');
+  showSubtitle('西貢海灣別墅 · 私人海景車道', 2600);
   saveState();
 }
 async function boot() {
@@ -143,7 +143,7 @@ async function boot() {
   audio.enabled = G.audioOn;
   applyQuality();
   buildRain();
-  $('load-label').textContent = '正在建造西貢台灣別墅與私人海景車道…';
+  $('load-label').textContent = '正在建造西貢海灣別墅與私人海景車道…';
   $('load-progress').style.width = '6%';
   await new Promise(r => setTimeout(r, 30));
   buildVilla();

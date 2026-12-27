@@ -7,6 +7,7 @@ const data = read('../world-map-data.js');
 const p1 = read('../src/p1.js');
 const p2 = read('../src/p2.js');
 const p4 = read('../src/p4.js');
+const streetscape = read('../src/saikung-streetscape.js');
 
 for (const [name, source] of [['engine', engine], ['src/p1', p1]]) {
   assert.match(source, /const ACTIVE_DEM_ZOOM = Math\.max\(15, DEM_TERRAIN_ZOOM\)/, name + ': high-detail DEM floor');
@@ -80,3 +81,30 @@ assert.match(engine, /routeCovered: missing\.length === 0/, 'runtime diagnostics
 assert.match(engine, /get villaSpawn\(\) \{ return \{ \.\.\.villaSpawn \}; \}/, 'debug API exposes the actual villa spawn point');
 assert.match(engine, /villaSpawn = \{ x: 0, y: terrainHeight\(0, 45\) \+ 0\.10, z: 45, yaw: Math\.PI \}/, 'villa spawn remains inside the gate at its established local position');
 assert.match(data, /export const VILLA = \{"lat":22\.3814,"lon":114\.2705/, 'Sai Kung villa geographic origin remains unchanged');
+
+
+import { generateProceduralBuildings } from '../src/city-generation.js';
+const cityRoads = [
+  { ax: 0, az: 400, bx: 800, bz: 400, w: 10 },
+  { ax: 400, az: 0, bx: 400, bz: 800, w: 8 },
+  { ax: 0, az: 0, bx: 0, bz: 0, w: 6 }
+];
+const identityProjection = (x, z) => ({ lat: x, lon: z });
+const generatedA = generateProceduralBuildings(cityRoads, 0, 0, identityProjection);
+const generatedB = generateProceduralBuildings(cityRoads, 0, 0, identityProjection);
+assert.deepEqual(generatedA, generatedB, 'procedural city blocks are deterministic');
+assert.ok(generatedA.length > 0 && generatedA.length <= 70, 'procedural city building budget is bounded');
+assert.ok(generatedA.every(b => b.procedural && b.p.length === 4 && b.p.every(p => p.length === 2)), 'procedural building footprints are valid quadrilaterals');
+assert.equal(generateProceduralBuildings(cityRoads, 0, 0, identityProjection, { maxBuildings: 7 }).length, 7, 'procedural city generator respects explicit budgets');
+assert.notDeepEqual(generatedA, generateProceduralBuildings(cityRoads, 1, 0, identityProjection), 'procedural layouts differ by chunk');
+assert.match(engine, /generateProceduralBuildings\(segs, cx, cz/);
+assert.match(p2, /generateProceduralBuildings\(segs, cx, cz/);
+assert.match(engine, /VILLA\.name = '香港西貢海灣別墅'/, 'villa runtime name is corrected');
+assert.doesNotMatch(engine, /西貢台灣別墅|SAI KUNG TAIWAN VILLA/, 'engine UI uses the corrected villa name');
+
+assert.match(engine, /buildSaiKungSidewalks\(segs, townCenter\)/, 'Sai Kung town streets receive dedicated sidewalks');
+assert.match(p2, /buildSaiKungSidewalks\(segs, townCenter\)/, 'source Part 2 contains Sai Kung sidewalks');
+assert.match(streetscape, /SAI KUNG PIER/, 'Sai Kung Pier landmark sign is present');
+assert.match(streetscape, /SAI KUNG TOWN HALL/, 'Sai Kung Town Hall landmark sign is present');
+assert.match(engine, /Occasional external air-conditioner housing/, 'building facade texture includes local facade details');
+assert.match(engine, /new THREE.InstancedMesh\(new THREE.BoxGeometry\(1, 1, 0.045\), MAT.glass/, 'Sai Kung windows are rendered as instanced 3D geometry');

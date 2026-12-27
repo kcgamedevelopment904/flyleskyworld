@@ -3,6 +3,9 @@
 // Part 1 · 核心、音效合成、渲染器、天空天氣、地形海洋
 // ===========================================================================
 import * as THREE from 'three';
+import { generateProceduralBuildings, prioritizeSaiKungBuildings } from './city-generation.js';
+import { projectBuildingFootprint } from './building-footprints.js';
+import { buildSaiKungSidewalks, saiKungLandmarksForChunk, buildSaiKungWindowPlacements } from './saikung-streetscape.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -13,6 +16,8 @@ import {
   HK_SAIKUNG, HK_MAJOR_ROADS, HK_BUS_ROUTES, HK_DISTRICTS, VILLA, SAIKUNG_BBOX,
   AIRPORT_BY_CODE, airportLabel, locatePlace, nearestAirport, DEM_TERRAIN_ZOOM, DEM_TERRAIN_URL
 } from './world-map-data.js';
+// Correct the legacy display name while preserving the confirmed geographic coordinates.
+VILLA.name = '香港西貢海灣別墅';
 for (const _a of WORLD_AIRPORTS) AIRPORT_BY_CODE[_a[0]] = _a;
 // Keep the deployed DEM at high detail even if older map-data bundles export zoom 12.
 const ACTIVE_DEM_ZOOM = Math.max(15, DEM_TERRAIN_ZOOM);

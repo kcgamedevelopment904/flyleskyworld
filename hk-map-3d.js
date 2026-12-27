@@ -4,6 +4,9 @@
 // ===========================================================================
 import * as THREE from 'three';
 import { eastKowloonBuildingBudget, prioritizeEastKowloonBuildings } from './src/east-kowloon-plan.js';
+import { generateProceduralBuildings, prioritizeSaiKungBuildings } from './src/city-generation.js';
+import { projectBuildingFootprint } from './src/building-footprints.js';
+import { buildSaiKungSidewalks, saiKungLandmarksForChunk, buildSaiKungWindowPlacements } from './src/saikung-streetscape.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -14,6 +17,8 @@ import {
   HK_SAIKUNG, HK_MAJOR_ROADS, HK_BUS_ROUTES, HK_DISTRICTS, VILLA, SAIKUNG_BBOX,
   AIRPORT_BY_CODE, airportLabel, locatePlace, nearestAirport, DEM_TERRAIN_ZOOM, DEM_TERRAIN_URL
 } from './world-map-data.js';
+// Correct the legacy display name while preserving the confirmed geographic coordinates.
+VILLA.name = '香港西貢海灣別墅';
 for (const _a of WORLD_AIRPORTS) AIRPORT_BY_CODE[_a[0]] = _a;
 // Keep the active DEM at high detail even with an older map-data bundle.
 const ACTIVE_DEM_ZOOM = Math.max(15, DEM_TERRAIN_ZOOM);
@@ -832,7 +837,8 @@ const MAX_OSM_TILE_DATA = 48;
 let facadeTex = null;
 const MAT = {
   asphalt: new THREE.MeshStandardMaterial({ color: 0x1e2124, roughness: 0.88, metalness: 0.05 }),
-  sidewalk: new THREE.MeshStandardMaterial({ color: 0x9a9b94, roughness: 0.95 }),
+  sidewalk: new THREE.MeshStandardMaterial({ color: 0xaaa99f, roughness: 0.94 }),
+  curb: new THREE.MeshStandardMaterial({ color: 0x686b68, roughness: 0.9 }),
   lineW: new THREE.MeshBasicMaterial({ color: 0xd8d8d0 }),
   lineY: new THREE.MeshBasicMaterial({ color: 0xd8a63a }),
   building: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.1, envMapIntensity: 0.55, map: facadeTexture() }),
@@ -842,6 +848,7 @@ const MAT = {
   trunk: new THREE.MeshStandardMaterial({ color: 0x5b4630, roughness: 1 }),
   leaf: new THREE.MeshStandardMaterial({ color: 0x2f5a2b, roughness: 1 }),
   pole: new THREE.MeshStandardMaterial({ color: 0x8d949a, roughness: 0.6, metalness: 0.5 }),
+  windowFrame: new THREE.MeshStandardMaterial({ color: 0x424b50, roughness: 0.55, metalness: 0.28 }),
   tyre: new THREE.MeshStandardMaterial({ color: 0x101012, roughness: 0.95 }),
   rim: new THREE.MeshStandardMaterial({ color: 0xc9ccd2, roughness: 0.25, metalness: 0.9 }),
   lightW: new THREE.MeshBasicMaterial({ color: 0xfff6d8 }),
@@ -961,6 +968,7 @@ function makeRoadMesh(segs) {
   const pos = [], uv = [], idx = [];
   const yPos = [], yIdx = [], wPos = [], wIdx = [];
   const edgePos = [], edgeIdx = [];
+  const sidewalkPos = [], sidewalkIdx = [], curbPos = [], curbIdx = [];
   const junctions = new Map();
   function addQuad(out, indices, points) {
     const base = out.length / 3;
@@ -1048,6 +1056,11 @@ function makeRoadMesh(segs) {
     }
     for (let i = 0; i < steps; i++) idx.push(base, base + 1 + ((i + 1) % steps), base + 1 + i);
   }
+  const townCenter = proj.toWorld(22.3812, 114.2733);
+  for (const path of buildSaiKungSidewalks(segs, townCenter)) {
+    addGroundQuad(sidewalkPos, sidewalkIdx, path.ax, path.az, path.bx, path.bz, 0.13, path.halfWidth);
+    addGroundQuad(curbPos, curbIdx, path.curbAx, path.curbAz, path.curbBx, path.curbBz, 0.20, 0.075);
+  }
   // 只在真實端點三岔口加斑馬線；避免在長路段中間隨機產生。
   for (const node of junctions.values()) {
     const unique = new Map();
@@ -1081,6 +1094,14 @@ function makeRoadMesh(segs) {
   if (edgePos.length) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(edgePos, 3));
     g.setIndex(edgeIdx); g.computeVertexNormals(); group.add(new THREE.Mesh(g, MAT.lineW));
+  }
+  if (sidewalkPos.length) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(sidewalkPos, 3));
+    g.setIndex(sidewalkIdx); g.computeVertexNormals(); const m = new THREE.Mesh(g, MAT.sidewalk); m.receiveShadow = true; group.add(m);
+  }
+  if (curbPos.length) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(curbPos, 3));
+    g.setIndex(curbIdx); g.computeVertexNormals(); group.add(new THREE.Mesh(g, MAT.curb));
   }
   return group;
 }
@@ -1124,40 +1145,34 @@ const BUILDING_COLORS = {
 };
 function facadeTexture() {
   if (facadeTex) return facadeTex;
-  const c = makeCanvas(256, 256);
-  const g = c.getContext('2d');
-  g.fillStyle = '#f3f0e8'; g.fillRect(0, 0, 256, 256);
-  for (let row = 0; row < 3; row++) for (let col = 0; col < 4; col++) {
-    const x = 14 + col * 62, y = 12 + row * 84;
-    const grad = g.createLinearGradient(x, y, x + 38, y + 46);
-    grad.addColorStop(0, '#3a4a55'); grad.addColorStop(0.5, '#1d2830'); grad.addColorStop(1, '#4d6472');
-    g.fillStyle = grad; g.fillRect(x, y, 38, 46);
-    g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x + 3, y + 3, 12, 40);
-    g.fillStyle = '#d9d2c3'; g.fillRect(x - 3, y + 47, 44, 4);
-    g.fillStyle = '#c6bda9'; g.fillRect(x + 17, y, 3, 46);
+  const c = makeCanvas(256, 256), g = c.getContext('2d');
+  const base = g.createLinearGradient(0, 0, 256, 256);
+  base.addColorStop(0, '#d8d1c4'); base.addColorStop(0.5, '#c6c0b5'); base.addColorStop(1, '#b8b3aa');
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  // Repeating Hong Kong mid-rise facade: concrete bays, recessed glass, sills and balcony rails.
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
+    const x = col * 64, y = row * 64;
+    g.fillStyle = row % 2 ? '#c5beb1' : '#d4cdbf'; g.fillRect(x + 2, y + 2, 60, 60);
+    g.fillStyle = 'rgba(75,72,66,.18)'; g.fillRect(x + 5, y + 5, 54, 3);
+    const wx = x + 10, wy = y + 9, ww = 43, wh = 39;
+    g.fillStyle = '#8d918e'; g.fillRect(wx - 3, wy - 3, ww + 6, wh + 7);
+    const glass = g.createLinearGradient(wx, wy, wx + ww, wy + wh);
+    glass.addColorStop(0, '#536a78'); glass.addColorStop(0.42, '#253c4b'); glass.addColorStop(1, '#71838a');
+    g.fillStyle = glass; g.fillRect(wx, wy, ww, wh);
+    g.fillStyle = 'rgba(222,231,230,.62)'; g.fillRect(wx + 3, wy + 2, 2, wh - 4);
+    g.fillStyle = '#aeb8b8'; g.fillRect(wx + 21, wy, 2, wh);
+    g.fillRect(wx, wy + 20, ww, 2);
+    if ((row + col) % 3 === 0) { g.fillStyle = 'rgba(255,218,150,.42)'; g.fillRect(wx + 25, wy + 4, 14, 13); }
+    // Narrow concrete balcony slab and metal rail.
+    g.fillStyle = '#e2ddd1'; g.fillRect(x + 6, y + 49, 52, 4);
+    g.fillStyle = '#777f80'; g.fillRect(x + 7, y + 54, 50, 2);
+    g.fillStyle = '#aab0ad'; for (let rail = 0; rail < 9; rail++) g.fillRect(x + 9 + rail * 5.8, y + 52, 1, 7);
+    // Occasional external air-conditioner housing, common on older local blocks.
+    if ((row * 5 + col) % 4 === 0) { g.fillStyle = '#e8e5dc'; g.fillRect(x + 3, y + 27, 7, 10); g.fillStyle = '#737b7b'; g.fillRect(x + 4, y + 29, 5, 2); }
   }
-  const t = canvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  facadeTex = t;
-  return t;
-}
-function polygonSelfIntersects(points) {
-  const n = points.length;
-  if (n < 4) return false;
-  const orient = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-  for (let i = 0; i < n; i++) {
-    const a = points[i], b = points[(i + 1) % n];
-    if (!Number.isFinite(a.x) || !Number.isFinite(a.y)) return true;
-    for (let j = i + 1; j < n; j++) {
-      if (j === i + 1 || (i === 0 && j === n - 1)) continue;
-      const c = points[j], d = points[(j + 1) % n];
-      const o1 = orient(a, b, c), o2 = orient(a, b, d);
-      const o3 = orient(c, d, a), o4 = orient(c, d, b);
-      if (((o1 > 1e-7 && o2 < -1e-7) || (o1 < -1e-7 && o2 > 1e-7)) &&
-          ((o3 > 1e-7 && o4 < -1e-7) || (o3 < -1e-7 && o4 > 1e-7))) return true;
-    }
-  }
-  return false;
+  g.strokeStyle = 'rgba(80,78,72,.2)'; g.lineWidth = 2;
+  for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, 256); g.stroke(); g.beginPath(); g.moveTo(0, i * 64); g.lineTo(256, i * 64); g.stroke(); }
+  const t = canvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; facadeTex = t; return t;
 }
 function buildingBudgetForArea(lat, lon) {
   const westKowloon = lat >= 22.285 && lat <= 22.345 && lon >= 114.13 && lon <= 114.205;
@@ -1168,6 +1183,8 @@ function buildingBudgetForArea(lat, lon) {
 }
 function makeBuildingsMesh(buildings) {
   const geos = [];
+  const windowPlacements = [];
+  const townCenter = proj.toWorld(22.3812, 114.2733);
   let count = 0;
   for (const b of buildings) {
     if (!b.p || b.p.length < 3) continue;
@@ -1178,6 +1195,10 @@ function makeBuildingsMesh(buildings) {
     const cw = proj.toWorld(cla, clo);
     const base = terrainHeight(cw.x, cw.z) - 0.15;
     let h = clamp(b.h || 6, 2.8, 150);
+    if (inSaikung(cla, clo) && Math.hypot(cw.x - townCenter.x, cw.z - townCenter.z) <= 900 && windowPlacements.length < 5000) {
+      const details = buildSaiKungWindowPlacements(b, (lat, lon) => proj.toWorld(lat, lon), base, { height: h, maxWindows: Math.min(96, 5000 - windowPlacements.length) });
+      windowPlacements.push(...details);
+    }
     // Preserve surveyed tower heights near the player; never flatten the city skyline.
     const footprint = [];
     for (const p of b.p) {
@@ -1245,7 +1266,24 @@ function makeBuildingsMesh(buildings) {
   if (!merged) return null;
   const mesh = new THREE.Mesh(merged, MAT.building);
   mesh.castShadow = true; mesh.receiveShadow = true;
-  return mesh;
+  const result = new THREE.Group();
+  result.add(mesh);
+  if (windowPlacements.length) {
+    const frames = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 0.09), MAT.windowFrame, windowPlacements.length);
+    const windows = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 0.045), MAT.glass, windowPlacements.length);
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < windowPlacements.length; i++) {
+      const p = windowPlacements[i];
+      dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(0, p.yaw, 0);
+      dummy.scale.set(p.width + 0.14, p.height + 0.14, 1); dummy.updateMatrix(); frames.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(p.x + p.normalX * 0.06, p.y, p.z + p.normalZ * 0.06);
+      dummy.scale.set(p.width, p.height, 1); dummy.updateMatrix(); windows.setMatrixAt(i, dummy.matrix);
+    }
+    frames.instanceMatrix.needsUpdate = true; windows.instanceMatrix.needsUpdate = true;
+    frames.computeBoundingSphere(); windows.computeBoundingSphere();
+    result.add(frames, windows);
+  }
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -1419,39 +1457,46 @@ function makeProceduralRoads(cx, cz, city) {
   return segs;
 }
 function makeProceduralBuildings(segs, cx, cz) {
-  const list = [];
-  for (const s of segs) {
-    if (list.length > 70) break;
-    const dx = s.bx - s.ax, dz = s.bz - s.az;
-    const len = Math.hypot(dx, dz);
-    const nx = -dz / len, nz = dx / len;
-    const steps = Math.floor(len / 46);
-    for (let i = 0; i < steps; i++) {
-      if (list.length > 70) break;
-      for (const side of [-1, 1]) {
-        const t = (i + 0.5) / steps;
-        const px = lerp(s.ax, s.bx, t) + nx * side * (s.w / 2 + rand(7, 15));
-        const pz = lerp(s.az, s.bz, t) + nz * side * (s.w / 2 + rand(7, 15));
-        if (Math.hypot(px - (cx * CHUNK + 400), pz - (cz * CHUNK + 400)) > 430) continue;
-        const w = rand(9, 20), d = rand(9, 18), h = rand(8, 46);
-        list.push({
-          h, t: pick(['residential', 'commercial', 'hotel']),
-          p: [
-            [proj.toLatLon(px - w / 2, pz - d / 2).lat, proj.toLatLon(px - w / 2, pz - d / 2).lon],
-            [proj.toLatLon(px + w / 2, pz - d / 2).lat, proj.toLatLon(px + w / 2, pz - d / 2).lon],
-            [proj.toLatLon(px + w / 2, pz + d / 2).lat, proj.toLatLon(px + w / 2, pz + d / 2).lon],
-            [proj.toLatLon(px - w / 2, pz + d / 2).lat, proj.toLatLon(px - w / 2, pz + d / 2).lon]
-          ]
-        });
-      }
-    }
-  }
-  return list;
+  // Deterministic fallback only: mapped OSM footprints always take priority.
+  return generateProceduralBuildings(segs, cx, cz, (x, z) => proj.toLatLon(x, z), {
+    chunkSize: CHUNK,
+    maxBuildings: 70,
+    edgeRadius: CHUNK * 0.5375
+  });
 }
 
 // ---------------------------------------------------------------------------
 // 分塊建構
 // ---------------------------------------------------------------------------
+function makeSaiKungLandmarkSigns(group, cx, cz) {
+  for (const site of saiKungLandmarksForChunk(cx, cz, (lat, lon) => proj.toWorld(lat, lon), CHUNK)) {
+    const anchor = proj.toWorld(site.lat, site.lon);
+    const x = anchor.x + site.offsetX, z = anchor.z + site.offsetZ, y = terrainHeight(x, z);
+    const c = makeCanvas(512, 128), ctx = c.getContext('2d');
+    ctx.fillStyle = '#174d43'; ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = '#d9c58b'; ctx.lineWidth = 8; ctx.strokeRect(5, 5, 502, 118);
+    ctx.fillStyle = '#fff7df'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = 'bold 48px sans-serif'; ctx.fillText(site.name, 256, 48);
+    ctx.font = '24px sans-serif'; ctx.fillStyle = '#e8d8ae'; ctx.fillText(site.subtitle, 256, 91);
+    const texture = canvasTexture(c);
+    const sign = new THREE.Group(); sign.position.set(x, y, z);
+    const postMat = MAT.pole;
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 2.8, 8), postMat);
+      post.position.set(side * 1.85, 1.4, 0); sign.add(post);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.42), MAT.curb);
+      foot.position.set(side * 1.85, 0.08, 0); sign.add(foot);
+    }
+    const board = new THREE.Mesh(new THREE.BoxGeometry(4.15, 1.08, 0.16), new THREE.MeshStandardMaterial({ color: 0x174d43, roughness: 0.62 }));
+    board.position.y = 2.55; sign.add(board);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(3.95, 0.88), new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }));
+    face.position.set(0, 2.55, 0.09); sign.add(face);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.10, 0.25), MAT.rim);
+    cap.position.y = 3.12; sign.add(cap);
+    group.add(sign);
+  }
+}
+
 function buildChunk(cx, cz) {
   const key = chunkKey(cx, cz);
   if (chunks.has(key)) return chunks.get(key);
@@ -1472,8 +1517,13 @@ function buildChunk(cx, cz) {
     if (signs) group.add(signs);
     ch.roads = segs;
   }
-  if (data && data.buildings.length) buildings = data.buildings;
-  else if (segs.length && city) buildings = makeProceduralBuildings(segs, cx, cz);
+  if (data && data.buildings.length) {
+    buildings = data.buildings;
+    const chunkCenter = proj.toLatLon(cx * CHUNK + CHUNK / 2, cz * CHUNK + CHUNK / 2);
+    if (chunkCenter && inSaikung(chunkCenter.lat, chunkCenter.lon)) {
+      buildings = prioritizeSaiKungBuildings(buildings, (lat, lon) => proj.toWorld(lat, lon));
+    }
+  } else if (segs.length && city) buildings = makeProceduralBuildings(segs, cx, cz);
   const chunkGeoCenter = proj.toLatLon(cx * CHUNK + CHUNK / 2, cz * CHUNK + CHUNK / 2);
   buildings = prioritizeEastKowloonBuildings(buildings, chunkGeoCenter.lat, chunkGeoCenter.lon);
   ch.colliders = [];
@@ -1528,6 +1578,8 @@ function buildChunk(cx, cz) {
     ch.busStopRefs = [];
     for (const s of data.busStops) { ch.busStopRefs.push(makeBusStop(s, group)); ch.busStops.push(s); }
   }
+  const saikungChunkCenter = proj.toLatLon(cx * CHUNK + CHUNK / 2, cz * CHUNK + CHUNK / 2);
+  if (saikungChunkCenter && inSaikung(saikungChunkCenter.lat, saikungChunkCenter.lon)) makeSaiKungLandmarkSigns(group, cx, cz);
   scene.add(group);
   chunks.set(key, ch);
   return ch;
@@ -2022,7 +2074,7 @@ function updatePedestrians(dt) {
 }
 
 // ===========================================================================
-// Part 3 · 西貢台灣別墅、座駕、FLYLE、獅子、拖車、機場
+// Part 3 · 西貢海灣別墅、座駕、FLYLE、獅子、拖車、機場
 // ===========================================================================
 const MAT_CAR = {
   gold: new THREE.MeshPhysicalMaterial({ color: 0xffb81f, metalness: 0.45, roughness: 0.24, clearcoat: 1, clearcoatRoughness: 0.07, envMapIntensity: 1.5, emissive: 0x4a2a00, emissiveIntensity: 0.3 }),
@@ -2508,7 +2560,7 @@ function buildVilla() {
   // 山海平台
   addBox(g, 104, 8, 84, stone, -6, base - 4.2, 2);
   addBox(g, 106, 0.5, 86, white, -6, base - 0.25, 2);
-  // 三層現代台灣風格主別墅
+  // 三層現代海灣風格主別墅
   const hx = -18, hz = 4;
   for (let f = 0; f < 3; f++) {
     const y = base + f * 3.5;
@@ -2596,7 +2648,7 @@ function buildVilla() {
   roof.position.set(0, 8.9, 0); gate.add(roof);
   const roof2 = new THREE.Mesh(new THREE.BoxGeometry(18, 0.4, 2.8), new THREE.MeshStandardMaterial({ color: 0xb8872f, metalness: 0.7, roughness: 0.3 }));
   roof2.position.set(0, 9.4, 0); gate.add(roof2);
-  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(12, 3), new THREE.MeshBasicMaterial({ map: textPlaque('西貢台灣別墅', 'FLYLE 府邸 · SAI KUNG TAIWAN VILLA') }));
+  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(12, 3), new THREE.MeshBasicMaterial({ map: textPlaque('西貢海灣別墅', 'FLYLE 府邸 · SAI KUNG BAY VILLA') }));
   plaque.position.set(0, 6.9, 1.15); gate.add(plaque);
   const plaque2 = plaque.clone(); plaque2.rotation.y = Math.PI; plaque2.position.z = -1.15; gate.add(plaque2);
   for (const sx of [-1, 1]) {
@@ -3393,7 +3445,7 @@ function updateHUD(dt) {
     let street = '未命名道路';
     const rs = nearestRoadName(pos.x, pos.z);
     if (rs) street = rs.name;
-    if (Math.hypot(pos.x, pos.z) < 170) street = '西貢台灣別墅 · 私人海景車道';
+    if (Math.hypot(pos.x, pos.z) < 170) street = '西貢海灣別墅 · 私人海景車道';
     let district = placeCache.city;
     if (placeCache.co === 'HK') {
       let bd = 1e9, dn = '西貢';
@@ -3918,7 +3970,7 @@ function takePhoto() {
     const rs = nearestRoadName(playerCar.pos.x, playerCar.pos.z);
     const photo = {
       data, city: place.city, country: place.country,
-      street: rs ? rs.name : '西貢台灣別墅私人車道',
+      street: rs ? rs.name : '西貢海灣別墅私人車道',
       gps: `${lat.toFixed(5)}, ${lon.toFixed(5)}`,
       time: new Date().toLocaleString('zh-HK', { hour12: false }),
       mode: camUI.mode, filter: camUI.filter
@@ -4459,7 +4511,7 @@ function startGame() {
   setTimeout(() => $('intro').classList.remove('show'), 3000);
   setTimeout(() => document.body.classList.remove('cinema'), 4200);
   showSubtitle('FLYLE 已就座 · 副駕獅子正望向西貢海灣', 4200);
-  setTimeout(() => toast('<b>歡迎來到香港西貢台灣別墅</b><br>三層海景別墅、無邊際泳池與直升機坪已就緒。<br>踩下油門，沿盤山私人車道駛入西貢與全港真實路網。'), 1000);
+  setTimeout(() => toast('<b>歡迎來到香港西貢海灣別墅</b><br>三層海景別墅、無邊際泳池與直升機坪已就緒。<br>踩下油門，沿盤山私人車道駛入西貢與全港真實路網。'), 1000);
   setTimeout(() => toast('💡 <b>F</b> 下車／上車 · <b>P</b> 黃金手機 · <b>C</b> 視角 · <b>Shift</b> 渦輪 · <b>Space</b> 甩尾 · <b>H</b> 喇叭 · <b>R</b> 返回別墅'), 6200);
   saveState();
 }
@@ -4489,8 +4541,8 @@ function resetToVilla() {
   updateChunks(0, true);
   camera.position.set(villaSpawn.x - Math.sin(villaSpawn.yaw) * 9, villaSpawn.y + 3.6, villaSpawn.z - Math.cos(villaSpawn.yaw) * 9);
   clearNavigation();
-  toast('<b>🏡 已返回香港西貢台灣別墅</b><br>山海平台、無邊際泳池與獅子副駕已就緒。', 'good');
-  showSubtitle('西貢台灣別墅 · 私人海景車道', 2600);
+  toast('<b>🏡 已返回香港西貢海灣別墅</b><br>山海平台、無邊際泳池與獅子副駕已就緒。', 'good');
+  showSubtitle('西貢海灣別墅 · 私人海景車道', 2600);
   saveState();
 }
 async function boot() {
@@ -4504,7 +4556,7 @@ async function boot() {
   audio.enabled = G.audioOn;
   applyQuality();
   buildRain();
-  $('load-label').textContent = '正在建造西貢台灣別墅與私人海景車道…';
+  $('load-label').textContent = '正在建造西貢海灣別墅與私人海景車道…';
   $('load-progress').style.width = '6%';
   await new Promise(r => setTimeout(r, 30));
   buildVilla();

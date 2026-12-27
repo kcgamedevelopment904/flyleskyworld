@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { projectBuildingFootprint } from '../src/building-footprints.js';
+const project=(lat,lon)=>({x:lon*100000,z:lat*100000});
+const b={p:[[22,114],[22,114.001],[22.001,114.001],[22.001,114],[22,114]]};
+const f=projectBuildingFootprint(b,project);
+assert.ok(f,'valid polygon is projected');
+assert.equal(f.points.length,4,'duplicate closing point removed');
+assert.ok(Math.abs(f.area-10000)<0.01,'polygon area preserved');
+assert.ok(f.points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)),'local points are finite');
+assert.equal(projectBuildingFootprint({p:[[22,114],[22,114]]},project),null,'degenerate polygon rejected');
+assert.equal(projectBuildingFootprint({p:[[22,114],[22,114.001],[22.001,NaN]]},project),null,'invalid coordinates rejected');
+assert.equal(projectBuildingFootprint(b,()=>({x:Infinity,z:0})),null,'invalid projected points rejected');
+console.log('Mapped building footprint tests passed.');

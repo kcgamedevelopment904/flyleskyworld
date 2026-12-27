@@ -22,3 +22,9 @@ jobs:
           done
       - name: Run project smoke checks
         run: node tests/smoke.mjs
+      - name: Run deterministic city-generation tests
+        run: node tests/city-generation.mjs
+      - name: Run mapped building-footprint tests
+        run: node tests/building-footprints.mjs
+      - name: Run Sai Kung streetscape tests
+        run: node tests/saikung-streetscape.mjs
