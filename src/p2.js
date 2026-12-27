@@ -323,15 +323,18 @@ function makeBuildingsMesh(buildings) {
     if (saiKungFootprint) {
       shape.moveTo(saiKungFootprint.points[0].x, saiKungFootprint.points[0].y);
       for (let i = 1; i < saiKungFootprint.points.length; i++) shape.lineTo(saiKungFootprint.points[i].x, saiKungFootprint.points[i].y);
-      shape.closePath();
     } else {
       shape.moveTo(-bw / 2, -bd / 2); shape.lineTo(bw / 2, -bd / 2);
-      shape.lineTo(bw / 2, bd / 2); shape.lineTo(-bw / 2, bd / 2); shape.closePath();
+      shape.lineTo(bw / 2, bd / 2); shape.lineTo(-bw / 2, bd / 2);
     }
+    shape.closePath();
     let geo;
-    try { geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, steps: 1 }); } catch (e) { continue; }
-    if (saiKungFootprint) geo.rotateX(-Math.PI / 2);
-    geo.translate(cw.x, base, cw.z);
+    try {
+      geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, steps: 1, curveSegments: 1 });
+      geo.rotateX(-Math.PI / 2);
+      geo.translate(cw.x, base, cw.z);
+      geo.computeVertexNormals();
+    } catch (e) { continue; }
     if (geo.index) geo = geo.toNonIndexed();
     const col = BUILDING_COLORS[b.t] || BUILDING_COLORS.default;
     const n = geo.attributes.position.count;
