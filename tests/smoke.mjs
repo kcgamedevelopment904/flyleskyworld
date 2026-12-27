@@ -16,8 +16,8 @@ for (const [name, source] of [['engine', engine], ['src/p1', p1]]) {
   assert.match(source, /loadElevationNeighborhood\(lat, lon, radius = 3\)/, name + ': surrounding tile coverage');
 }
 assert.match(data, /export const DEM_TERRAIN_URL = 'https:\/\/elevation-tiles-prod\.s3\.amazonaws\.com\/terrarium/);
-assert.match(engine, /const seg = G\\.touch \\? \\(G\\.quality === 'ultra' \\? 224 : 160\\) : \\(G\\.quality === 'ultra' \\? 384 : 256\\)/);
-assert.match(p4, /const seg = G\\.touch \\? \\(G\\.quality === 'ultra' \\? 224 : 160\\) : \\(G\\.quality === 'ultra' \\? 384 : 256\\)/);
+assert.match(engine, /const seg = G\.touch \? \(G\.quality === 'ultra' \? 224 : 160\) : \(G\.quality === 'ultra' \? 384 : 256\)/);
+assert.match(p4, /const seg = G\.touch \? \(G\.quality === 'ultra' \? 192 : 128\) : \(G\.quality === 'ultra' \? 320 : 192\)/);
 assert.match(engine, /terrainMesh\.material\.dispose\(\)/);
 assert.match(p4, /terrainMesh\.material\.dispose\(\)/);
 assert.match(engine, /const edgePos = \[\], edgeIdx = \[\]/);
