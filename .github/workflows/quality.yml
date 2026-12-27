@@ -22,3 +22,5 @@ jobs:
           done
       - name: Run project smoke checks
         run: node tests/smoke.mjs
+      - name: Run deterministic city-generation tests
+        run: node tests/city-generation.mjs
