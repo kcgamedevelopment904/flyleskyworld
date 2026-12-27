@@ -1,0 +1,28 @@
+name: FLYLE map verification
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  map-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check map engine syntax
+        run: |
+          node --experimental-default-type=module --check hk-map-3d.js
+          node --experimental-default-type=module --check src/east-kowloon-plan.js
+      - name: Run existing game smoke checks
+        run: node tests/smoke.mjs
+      - name: Run East Kowloon region and landmark tests
+        run: node --experimental-default-type=module tests/east-kowloon-plan.mjs
