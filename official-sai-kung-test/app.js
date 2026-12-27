@@ -120,13 +120,13 @@ function addStudyOverlays() {
   const town = TOWN_CENTER;
   const villaEntity = viewer.entities.add({
     id: 'villa-marker',
-    position: C.Cartesian3.fromDegrees(villa[1], villa[0], 120),
+    position: C.Cartesian3.fromDegrees(villa[1], villa[0], 0),
     point: { pixelSize: 12, color: C.Color.fromCssColorString('#e0b56f'), outlineColor: C.Color.WHITE, outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY },
     label: { text: '西貢海灣別墅', font: 'bold 13px sans-serif', fillColor: C.Color.WHITE, outlineColor: C.Color.BLACK, outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new C.Cartesian2(0, -22), disableDepthTestDistance: Number.POSITIVE_INFINITY }
   });
   const townEntity = viewer.entities.add({
     id: 'town-marker',
-    position: C.Cartesian3.fromDegrees(town[1], town[0], 120),
+    position: C.Cartesian3.fromDegrees(town[1], town[0], 0),
     point: { pixelSize: 10, color: C.Color.fromCssColorString('#72d4e5'), outlineColor: C.Color.WHITE, outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY },
     label: { text: '西貢市中心方向', font: 'bold 12px sans-serif', fillColor: C.Color.WHITE, outlineColor: C.Color.BLACK, outlineWidth: 3, style: C.LabelStyle.FILL_AND_OUTLINE, pixelOffset: new C.Cartesian2(0, -22), disableDepthTestDistance: Number.POSITIVE_INFINITY }
   });
@@ -278,6 +278,7 @@ function setProgress(pending, processing) {
 
 async function loadOfficialTiles() {
   if (!guardianConfirm.checked) {
+    apiKeyInput.value = '';
     setError('請先由監護人閱讀並確認官方使用條款。');
     return;
   }
@@ -286,7 +287,10 @@ async function loadOfficialTiles() {
     setError('請輸入由監護人協助取得的 API key。');
     return;
   }
-  if (!ensureViewer()) return;
+  if (!ensureViewer()) {
+    apiKeyInput.value = '';
+    return;
+  }
 
   loadButton.disabled = true;
   removeButton.disabled = true;
