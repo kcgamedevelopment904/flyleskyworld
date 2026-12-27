@@ -4639,8 +4639,18 @@ window.FLYLE_DEBUG = {
   freezeCamera(on, x, y, z, tx, ty, tz) { G.freezeCam = !!on; if (on) { camera.position.set(x, y, z); camera.lookAt(tx, ty, tz); } },
   refreshHud() { updateHUD(1); }
 };
-boot().catch((err) => {
-  console.error('BOOT ERROR', err);
-  const el = $('load-label');
-  if (el) el.textContent = '啟動失敗：' + (err && err.message ? err.message : err);
-});
+// The page loader explicitly starts the engine after the full ES-module graph
+// has resolved. This avoids relying on a side-effect call during module evaluation.
+let flyleStartPromise = null;
+export function startFLYLE() {
+  if (flyleStartPromise) return flyleStartPromise;
+  flyleStartPromise = boot().catch((err) => {
+    console.error('BOOT ERROR', err);
+    const el = $('load-label');
+    const pct = $('load-pct');
+    if (el) el.textContent = '啟動失敗：' + (err && err.message ? err.message : err);
+    if (pct) pct.textContent = '載入失敗';
+    throw err;
+  });
+  return flyleStartPromise;
+}
