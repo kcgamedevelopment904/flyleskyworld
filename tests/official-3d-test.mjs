@@ -35,6 +35,8 @@ assert.match(app, /apiKeyInput\.value = ''/);
 
 assert.match(app, /const TOWN_CENTER = \\[22\\.38147, 114\\.27246\\]/, 'town marker uses a separate town-centre reference');
 assert.match(app, /const town = TOWN_CENTER/);
+assert.match(app, /fromDegrees\\(villa\\[1\\], villa\\[0\\], 0\\)/);
+assert.match(app, /fromDegrees\\(town\\[1\\], town\\[0\\], 0\\)/);
 assert.match(app, /apiKeyInput\\.value = ''/);
 
 const expectedRoute = [
