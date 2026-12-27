@@ -54,3 +54,13 @@ assert.match(engine, /Math\.min\(6, jobs\.length\)/, 'DEM tile loading concurren
 assert.match(p1, /while \(elevationTiles\.size > 100\)/, 'p1 DEM cache stays in sync');
 assert.match(p1, /loadElevationNeighborhood\(lat, lon, radius = 3\)/, 'p1 DEM neighborhood stays in sync');
 assert.match(engine, /G\.quality === 'ultra' \? 224 : 160\) : \(G\.quality === 'ultra' \? 384 : 256\)/, 'higher terrain mesh resolution');
+
+assert.match(engine, /const elevationTileFailures = new Map\(\)/, 'DEM failures are retained for diagnostics');
+assert.match(engine, /const coreLoaded = elevationTiles\.has\(center\)/, 'DEM source reflects the actual Sai Kung core tile');
+assert.match(engine, /jobs\.sort\(\(a, b\)/, 'DEM loads the villa-to-town core tile first');
+assert.match(engine, /function getSaiKungDemStatus\(\)/, 'Sai Kung route DEM status is inspectable at runtime');
+assert.match(engine, /get demStatus\(\) \{ return getSaiKungDemStatus\(\); \}/, 'debug API exposes Sai Kung DEM route status');
+assert.match(engine, /const SAIKUNG_TERRAIN_ROUTE = \[/, 'villa-to-town OSM corridor checkpoints are defined');
+assert.doesNotMatch(engine, /else if \(nearVilla && dVilla < 240\)/, 'villa terrain blend has no 78m edge discontinuity');
+assert.doesNotMatch(p1, /else if \(nearVilla && dVilla < 240\)/, 'p1 villa terrain blend has no 78m edge discontinuity');
+assert.match(p1, /const coreLoaded = elevationTiles\.has\(center\)/, 'p1 DEM source reflects core tile status');
