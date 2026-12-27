@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { projectBuildingFootprint } from '../src/building-footprints.js';
-const project=(lat,lon)=>({x:lon*100,z:lat*100});
+const project=(lat,lon)=>({x:lon*100000,z:lat*100000});
 const b={p:[[22,114],[22,114.001],[22.001,114.001],[22.001,114],[22,114]]};
 const f=projectBuildingFootprint(b,project);
 assert.ok(f,'valid polygon is projected');
