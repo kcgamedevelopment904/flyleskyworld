@@ -73,7 +73,7 @@ export function getEastKowloonRegion(lat, lon) {
 }
 
 
-const KAI_TAK_LANDMARK_NAME = /啟德|Kai Tak|郵輪|Cruise Terminal|體育園|主場館|Stadium|宋皇臺|Sung Wong Toi|新蒲崗|San Po Kong/i;
+const KAI_TAK_LANDMARK_NAME = /啟德|Kai Tak|啟德河|Kai Tak River|郵輪|Cruise Terminal|體育園|主場館|Stadium|宋皇臺|Sung Wong Toi|龍津石橋|Lung Tsun|車站廣場|Station Square|新蒲崗|San Po Kong/i;
 
 /** Higher scores keep named civic/sports landmarks in the streamed building budget. */
 export function eastKowloonBuildingPriority(building) {
