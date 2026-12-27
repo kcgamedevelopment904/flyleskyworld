@@ -403,6 +403,53 @@
   </div>
 </div>
 
+<!-- 引擎實驗分頁：不影響正式遊戲操作 -->
+<nav id="engine-lab-tab" aria-label="遊戲版本切換">
+  <a href="./" class="engine-tab-current" aria-current="page">正式遊戲</a>
+  <a href="./babylon-sai-kung/" class="engine-tab-test">Babylon.js 測試</a>
+</nav>
+<style>
+  #engine-lab-tab {
+    position: fixed;
+    z-index: 100000;
+    top: max(10px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 3px;
+    padding: 4px;
+    border: 1px solid rgba(255,255,255,.22);
+    border-radius: 999px;
+    background: rgba(7,13,19,.88);
+    box-shadow: 0 4px 18px rgba(0,0,0,.28);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    font: 600 12px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    white-space: nowrap;
+  }
+  #engine-lab-tab a {
+    display: block;
+    padding: 8px 12px;
+    border-radius: 999px;
+    color: rgba(255,255,255,.78);
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #engine-lab-tab .engine-tab-current {
+    background: rgba(255,255,255,.14);
+    color: #fff;
+  }
+  #engine-lab-tab .engine-tab-test {
+    background: linear-gradient(135deg,#b78b43,#735326);
+    color: #fff;
+  }
+  #engine-lab-tab a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  @media (max-width: 480px) {
+    #engine-lab-tab { top: max(7px, env(safe-area-inset-top)); }
+    #engine-lab-tab a { padding: 8px 10px; font-size: 11px; }
+  }
+</style>
+
 <script>
   // Catch failures that happen before hk-map-3d.js reaches boot() (for example,
   // a blocked CDN import or a failed ES module dependency).
