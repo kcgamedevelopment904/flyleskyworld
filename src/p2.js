@@ -319,10 +319,18 @@ function makeBuildingsMesh(buildings) {
     }
     const bw = Math.min(46, Math.max(3.5, maxX - minX)), bd = Math.min(46, Math.max(3.5, maxZ - minZ));
     const shape = new THREE.Shape();
-    shape.moveTo(-bw / 2, -bd / 2); shape.lineTo(bw / 2, -bd / 2);
-    shape.lineTo(bw / 2, bd / 2); shape.lineTo(-bw / 2, bd / 2); shape.closePath();
+    const saiKungFootprint = inSaikung(cla, clo) ? projectBuildingFootprint(b, (lat, lon) => proj.toWorld(lat, lon)) : null;
+    if (saiKungFootprint) {
+      shape.moveTo(saiKungFootprint.points[0].x, saiKungFootprint.points[0].y);
+      for (let i = 1; i < saiKungFootprint.points.length; i++) shape.lineTo(saiKungFootprint.points[i].x, saiKungFootprint.points[i].y);
+      shape.closePath();
+    } else {
+      shape.moveTo(-bw / 2, -bd / 2); shape.lineTo(bw / 2, -bd / 2);
+      shape.lineTo(bw / 2, bd / 2); shape.lineTo(-bw / 2, bd / 2); shape.closePath();
+    }
     let geo;
     try { geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, steps: 1 }); } catch (e) { continue; }
+    if (saiKungFootprint) geo.rotateX(-Math.PI / 2);
     geo.translate(cw.x, base, cw.z);
     if (geo.index) geo = geo.toNonIndexed();
     const col = BUILDING_COLORS[b.t] || BUILDING_COLORS.default;
