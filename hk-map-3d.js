@@ -3,7 +3,7 @@
 // Part 1 · 核心、音效合成、渲染器、天空天氣、地形海洋
 // ===========================================================================
 import * as THREE from 'three';
-import { eastKowloonBuildingBudget } from './src/east-kowloon-plan.js';
+import { eastKowloonBuildingBudget, prioritizeEastKowloonBuildings } from './src/east-kowloon-plan.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -1098,7 +1098,8 @@ function makeRoadSigns(segs) {
 const BUILDING_COLORS = {
   residential: new THREE.Color(0xd7cbb5), commercial: new THREE.Color(0x9fb2c2),
   industrial: new THREE.Color(0x93999c), school: new THREE.Color(0xd9d2b8),
-  hotel: new THREE.Color(0xc9b79a), default: new THREE.Color(0xc4b9a6)
+  hotel: new THREE.Color(0xc9b79a), sports: new THREE.Color(0x9eafc0),
+  public: new THREE.Color(0xc6c2b6), default: new THREE.Color(0xc4b9a6)
 };
 function facadeTexture() {
   if (facadeTex) return facadeTex;
@@ -1153,7 +1154,6 @@ function makeBuildingsMesh(buildings) {
     const cla = c[0] / b.p.length, clo = c[1] / b.p.length;
     const buildingBudget = buildingBudgetForArea(cla, clo);
     if (count >= buildingBudget) continue;
-    count++;
     const cw = proj.toWorld(cla, clo);
     const base = terrainHeight(cw.x, cw.z) - 0.15;
     let h = clamp(b.h || 6, 2.8, 150);
@@ -1193,6 +1193,7 @@ function makeBuildingsMesh(buildings) {
       geo.translate(cw.x, base, cw.z);
       geo.computeVertexNormals();
     } catch (e) { continue; }
+    count++;
     if (geo.index) geo = geo.toNonIndexed();
     const col = BUILDING_COLORS[b.t] || BUILDING_COLORS.default;
     const n = geo.attributes.position.count;
@@ -1448,6 +1449,8 @@ function buildChunk(cx, cz) {
   }
   if (data && data.buildings.length) buildings = data.buildings;
   else if (segs.length && city) buildings = makeProceduralBuildings(segs, cx, cz);
+  const chunkGeoCenter = proj.toLatLon(cx * CHUNK + CHUNK / 2, cz * CHUNK + CHUNK / 2);
+  buildings = prioritizeEastKowloonBuildings(buildings, chunkGeoCenter.lat, chunkGeoCenter.lon);
   ch.colliders = [];
   if (buildings.length) {
     const bm = makeBuildingsMesh(buildings);
@@ -1592,7 +1595,7 @@ function queueOSM(cx, cz) {
     try {
       data = await idbGet(key);
       if (!data) {
-        const q = `[out:json][timeout:18];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|living_street|road)$"](${bbox});way["building"](${bbox});way["natural"="water"](${bbox});way["waterway"="riverbank"](${bbox});way["landuse"~"^(forest|grass|meadow|recreation_ground|village_green)$"](${bbox});way["leisure"~"^(park|garden|nature_reserve)$"](${bbox});node["highway"="bus_stop"](${bbox});node["public_transport"="platform"](${bbox}););out body geom;`;
+        const q = `[out:json][timeout:18];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|living_street|road)$"](${bbox});way["building"](${bbox});way["leisure"~"^(stadium|sports_centre|sports_hall)$"](${bbox});way["amenity"~"^(school|hospital|university|place_of_worship)$"](${bbox});way["natural"="water"](${bbox});way["waterway"="riverbank"](${bbox});way["landuse"~"^(forest|grass|meadow|recreation_ground|village_green)$"](${bbox});way["leisure"~"^(park|garden|nature_reserve)$"](${bbox});node["highway"="bus_stop"](${bbox});node["public_transport"="platform"](${bbox}););out body geom;`;
         const firstMirror = (Math.abs(tx * 31 + tz * 17) + attempt - 1) % OSM_MIRRORS.length;
         for (let i = 0; i < OSM_MIRRORS.length; i++) {
           const m = OSM_MIRRORS[(firstMirror + i) % OSM_MIRRORS.length];
@@ -1653,18 +1656,29 @@ function applyOSM(data) {
       const w = osmRoadWidth(t);
       const r = { p: pts, w, z: t['name:zh-Hant'] || t['name:zh'] || t.name || '街道', n: t.name || 'Street', major: /^(motorway|trunk|primary|secondary|tertiary)$/.test(t.highway) };
       indexRoad(r, true, affected);
-    } else if (t.building && t.building !== 'no') {
+    } else if ((t.building && t.building !== 'no') || ['stadium', 'sports_centre', 'sports_hall'].includes(t.leisure) || ['school', 'hospital', 'university', 'place_of_worship'].includes(t.amenity)) {
       if (!isClosedOSMArea(pts)) { if (featureId) osmFeatureIds.add(featureId); continue; }
       pts.pop();
       const levels = parseFloat(t['building:levels']);
       const taggedHeight = parseFloat(String(t.height || '').replace(/[^0-9.]/g, ''));
-      const floors = Number.isFinite(levels) && levels > 0 ? levels : 2;
-      const height = Number.isFinite(taggedHeight) && taggedHeight > 0 ? taggedHeight : floors * 3.25;
-      const kind = t.building === 'commercial' || t.building === 'office' ? 'commercial' :
+      const sportsVenue = ['stadium', 'sports_centre', 'sports_hall'].includes(t.leisure) || ['stadium', 'sports_centre'].includes(t.building);
+      const publicFacility = ['hospital', 'university', 'place_of_worship'].includes(t.amenity);
+      const defaultHeight = sportsVenue ? 22 : t.amenity === 'hospital' ? 28 : t.building === 'hotel' ? 36 :
+        (t.building === 'commercial' || t.building === 'office') ? 18 :
+        (t.building === 'industrial' || t.building === 'warehouse') ? 10 :
+        (t.amenity === 'school' || t.building === 'school') ? 12 : 9.75;
+      const floors = Number.isFinite(levels) && levels > 0 ? levels : Math.max(2, Math.round(defaultHeight / 3.25));
+      const height = Number.isFinite(taggedHeight) && taggedHeight > 0 ? taggedHeight : defaultHeight;
+      const kind = sportsVenue ? 'sports' : publicFacility ? 'public' :
+        t.building === 'commercial' || t.building === 'office' ? 'commercial' :
         t.building === 'industrial' || t.building === 'warehouse' ? 'industrial' :
-        t.building === 'school' || t.amenity === 'school' || t.amenity === 'university' ? 'school' :
+        t.building === 'school' || t.amenity === 'school' ? 'school' :
         t.building === 'hotel' ? 'hotel' : 'residential';
-      const b = { p: pts, h: height, levels: floors, t: kind, name: t['name:zh-Hant'] || t['name:zh'] || t.name || '' };
+      const priority = sportsVenue ? 90 : t.amenity === 'hospital' ? 70 : publicFacility ? 55 :
+        (t.building === 'commercial' || t.building === 'office') ? 30 :
+        (t.building === 'industrial' || t.building === 'warehouse') ? 18 : 0;
+      const b = { p: pts, h: height, levels: floors, t: kind, priority,
+        name: t['name:zh-Hant'] || t['name:zh'] || t.name || '' };
       const c = pts.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]);
       const w = proj.toWorld(c[0] / pts.length, c[1] / pts.length);
       const key = chunkKey(Math.floor(w.x / CHUNK), Math.floor(w.z / CHUNK));
