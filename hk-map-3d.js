@@ -684,14 +684,18 @@ let hkgtat0StreamerPromise = null;
 function streamHKGTAT0Chunk(cx, cz, targetGroup) {
   if (!HKGTAT0_STREAMING_ENABLED) return;
   if (!hkgtat0StreamerPromise) {
-    hkgtat0StreamerPromise = import('./src/hkgtat0-streamer.js').then(({ createHKGTAT0Streamer }) =>
-      createHKGTAT0Streamer({
+    hkgtat0StreamerPromise = import('./src/hkgtat0-streamer.js')
+      .then(({ createHKGTAT0Streamer }) => createHKGTAT0Streamer({
         THREE,
         project: (lat, lon) => proj.toWorld(lat, lon),
         terrainHeight: (x, z) => terrainHeight(x, z),
         chunkSize: CHUNK
-      })
-    );
+      }))
+      .catch((error) => {
+        // A failed module/worker initialization must not poison all later attempts.
+        hkgtat0StreamerPromise = null;
+        throw error;
+      });
   }
   hkgtat0StreamerPromise.then(async (streamer) => {
     const live = chunks.get(chunkKey(cx, cz));
