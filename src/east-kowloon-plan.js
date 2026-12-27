@@ -105,10 +105,24 @@ export function eastKowloonBuildingPriority(building) {
  */
 export function prioritizeEastKowloonBuildings(buildings, lat, lon) {
   if (!Array.isArray(buildings)) return [];
-  if (getEastKowloonRegion(lat, lon)?.id !== 'kai-tak') return buildings;
-  return buildings
-    .map((building, index) => ({ building, index, score: eastKowloonBuildingPriority(building) }))
-    .sort((a, b) => b.score - a.score || a.index - b.index)
+  const isKaiTakChunk = getEastKowloonRegion(lat, lon)?.id === 'kai-tak';
+  const entries = buildings.map((building, index) => {
+    const points = Array.isArray(building?.p) ? building.p : [];
+    const centre = points.length
+      ? points.reduce((sum, point) => [sum[0] + point[0], sum[1] + point[1]], [0, 0]).map(value => value / points.length)
+      : null;
+    const isKaiTakFootprint = centre
+      ? getEastKowloonRegion(centre[0], centre[1])?.id === 'kai-tak'
+      : false;
+    return { building, index, isKaiTakFootprint, score: eastKowloonBuildingPriority(building) };
+  });
+  if (!isKaiTakChunk && !entries.some(entry => entry.isKaiTakFootprint)) return buildings;
+  return entries
+    .map(entry => ({
+      ...entry,
+      sortScore: entry.isKaiTakFootprint ? 100000 + entry.score : -entry.index
+    }))
+    .sort((a, b) => b.sortScore - a.sortScore || a.index - b.index)
     .map(entry => entry.building);
 }
 
