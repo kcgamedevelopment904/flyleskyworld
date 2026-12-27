@@ -14,6 +14,8 @@ import {
   AIRPORT_BY_CODE, airportLabel, locatePlace, nearestAirport, DEM_TERRAIN_ZOOM, DEM_TERRAIN_URL
 } from './world-map-data.js';
 for (const _a of WORLD_AIRPORTS) AIRPORT_BY_CODE[_a[0]] = _a;
+// Keep the deployed DEM at high detail even if older map-data bundles export zoom 12.
+const ACTIVE_DEM_ZOOM = Math.max(15, DEM_TERRAIN_ZOOM);
 
 // ---------------------------------------------------------------------------
 // 基本工具
@@ -466,6 +468,7 @@ function applyQuality() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.needsUpdate = true;
+  if (terrainMesh) buildTerrain(terrainCenter.x, terrainCenter.z);
 }
 
 // ---------------------------------------------------------------------------
@@ -517,14 +520,14 @@ function refreshElevationWorld() {
   }
   elevationRefreshPending = false;
 }
-function elevationTileXY(lat, lon, z = DEM_TERRAIN_ZOOM) {
+function elevationTileXY(lat, lon, z = ACTIVE_DEM_ZOOM) {
   const n = 2 ** z, safeLat = clamp(lat, -85.0511, 85.0511);
   const x = Math.floor((lon + 180) / 360 * n);
   const r = safeLat * DEG;
   const y = Math.floor((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n);
   return { x: clamp(x, 0, n - 1), y: clamp(y, 0, n - 1), z, n };
 }
-async function loadElevationTile(x, y, z = DEM_TERRAIN_ZOOM) {
+async function loadElevationTile(x, y, z = ACTIVE_DEM_ZOOM) {
   const key = `${z}/${x}/${y}`;
   if (elevationTiles.has(key)) return elevationTiles.get(key);
   if (elevationPending.has(key)) return elevationPending.get(key);
@@ -553,11 +556,16 @@ function sampleElevation(lat, lon) {
   const n = t.n, fx = (lon + 180) / 360 * n - t.x;
   const r = clamp(lat, -85.0511, 85.0511) * DEG;
   const fy = (1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n - t.y;
-  const px = clamp(Math.floor(fx * tile.width), 0, tile.width - 1), py = clamp(Math.floor(fy * tile.height), 0, tile.height - 1);
-  const i = (py * tile.width + px) * 4, d = tile.data;
-  return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768;
+  // Bilinear interpolation smooths the elevation raster without blurring large landforms.
+  const px = clamp(fx * tile.width - 0.5, 0, tile.width - 1);
+  const py = clamp(fy * tile.height - 0.5, 0, tile.height - 1);
+  const x0 = Math.floor(px), y0 = Math.floor(py);
+  const x1 = Math.min(x0 + 1, tile.width - 1), y1 = Math.min(y0 + 1, tile.height - 1);
+  const tx = px - x0, ty = py - y0, d = tile.data;
+  const read = (x, y) => { const i = (y * tile.width + x) * 4; return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768; };
+  return lerp(lerp(read(x0, y0), read(x1, y0), tx), lerp(read(x0, y1), read(x1, y1), tx), ty);
 }
-async function loadElevationNeighborhood(lat, lon, radius = 1) {
+async function loadElevationNeighborhood(lat, lon, radius = 2) {
   const t = elevationTileXY(lat, lon), center = `${t.z}/${t.x}/${t.y}`;
   if (center === elevationCenterKey) return;
   elevationCenterKey = center;
