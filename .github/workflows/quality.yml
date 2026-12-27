@@ -16,12 +16,14 @@ jobs:
           node-version: 22
       - name: Check JavaScript module syntax
         run: |
-          for file in hk-map-3d.js world-map-data.js src/p1.js src/p2.js src/p4.js; do
+          for file in hk-map-3d.js world-map-data.js src/p1.js src/p2.js src/p4.js src/hkgtat0-streamer.js src/workers/hkgtat0-chunk.worker.js; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
       - name: Run project smoke checks
         run: node tests/smoke.mjs
+      - name: Run HKGTAT0 pipeline safety checks
+        run: node tests/hkgtat0-streamer.mjs
       - name: Run deterministic city-generation tests
         run: node tests/city-generation.mjs
       - name: Run mapped building-footprint tests
