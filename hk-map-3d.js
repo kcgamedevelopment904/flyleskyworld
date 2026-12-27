@@ -3,6 +3,7 @@
 // Part 1 · 核心、音效合成、渲染器、天空天氣、地形海洋
 // ===========================================================================
 import * as THREE from 'three';
+import { eastKowloonBuildingBudget } from './src/east-kowloon-plan.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -1139,8 +1140,9 @@ function polygonSelfIntersects(points) {
 function buildingBudgetForArea(lat, lon) {
   const westKowloon = lat >= 22.285 && lat <= 22.345 && lon >= 114.13 && lon <= 114.205;
   const base = G.quality === 'ultra' ? 720 : G.quality === 'high' ? 560 : 360;
-  // West Kowloon is a particularly dense urban core; retain more mapped footprints there.
-  return westKowloon ? Math.round(base * 1.35) : base;
+  // Preserve the existing West Kowloon density boost and prioritise Kai Tak
+  // with the same 35% mapped-footprint allowance for Part 1 of East Kowloon.
+  return westKowloon ? Math.round(base * 1.35) : eastKowloonBuildingBudget(base, lat, lon);
 }
 function makeBuildingsMesh(buildings) {
   const geos = [];
