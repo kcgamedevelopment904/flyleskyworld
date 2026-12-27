@@ -19,82 +19,143 @@ function disposeTree(root) {
   });
 }
 
+function filterAssets(assets, cx, cz, chunkSize) {
+  return assets.filter((asset) =>
+    Number.isFinite(asset.x) && Number.isFinite(asset.z) &&
+    Math.floor(asset.x / chunkSize) === cx &&
+    Math.floor(asset.z / chunkSize) === cz
+  );
+}
+
 export function createHKGTAT0Streamer({ THREE, project, terrainHeight, chunkSize = 800 }) {
   const loader = new GLTFLoader();
-  const worker = typeof Worker === 'function'
-    ? new Worker(WORKER_URL, { type: 'module' })
-    : null;
+  let worker = null;
+  try {
+    if (typeof Worker === 'function') worker = new Worker(WORKER_URL, { type: 'module' });
+  } catch (error) {
+    console.warn('[FLYLE HKGTAT0] Worker unavailable; using main-thread selection:', error);
+  }
+
   let manifestPromise = null;
   let requestId = 0;
   const pending = new Map();
-  const activeChunks = new Map();
+  const activeChunks = new Set();
 
   function readManifest() {
     if (!manifestPromise) {
-      manifestPromise = fetch(MANIFEST_URL, { cache: 'no-cache' }).then((response) => {
-        if (!response.ok) throw new Error('HKGTAT0 manifest HTTP ' + response.status);
-        return response.json();
-      }).then((manifest) => {
-        if (!manifest || manifest.schemaVersion !== 1 || !Array.isArray(manifest.assets)) {
-          throw new Error('HKGTAT0 manifest schema invalid');
-        }
-        return manifest;
-      });
+      manifestPromise = fetch(MANIFEST_URL, { cache: 'no-cache' })
+        .then((response) => {
+          if (!response.ok) throw new Error('HKGTAT0 manifest HTTP ' + response.status);
+          return response.json();
+        })
+        .then((manifest) => {
+          if (!manifest || manifest.schemaVersion !== 1 || !Array.isArray(manifest.assets)) {
+            throw new Error('HKGTAT0 manifest schema invalid');
+          }
+          return manifest;
+        })
+        .catch((error) => {
+          // Do not permanently cache a transient network or parsing failure.
+          manifestPromise = null;
+          throw error;
+        });
     }
     return manifestPromise;
   }
 
+  function recoverWorker(event) {
+    event?.preventDefault?.();
+    if (!worker) return;
+    const failedWorker = worker;
+    worker = null;
+    failedWorker.terminate();
+    for (const request of pending.values()) {
+      request.resolve(filterAssets(request.assets, request.cx, request.cz, chunkSize));
+    }
+    pending.clear();
+    console.warn('[FLYLE HKGTAT0] Worker failed; switched to main-thread selection.');
+  }
+
+  if (worker) {
+    worker.addEventListener('message', (event) => {
+      const request = pending.get(event.data?.id);
+      if (!request) return;
+      pending.delete(event.data.id);
+      request.resolve(Array.isArray(event.data.assets) ? event.data.assets : []);
+    });
+    worker.addEventListener('error', recoverWorker);
+    worker.addEventListener('messageerror', recoverWorker);
+  }
+
   function selectAssets(assets, cx, cz) {
-    if (!worker) return Promise.resolve(assets.filter((asset) =>
-      Number.isFinite(asset.lat) && Number.isFinite(asset.lon) &&
-      Number.isFinite(asset.x) && Number.isFinite(asset.z) &&
-      Math.floor(asset.x / chunkSize) === cx && Math.floor(asset.z / chunkSize) === cz
-    ));
+    if (!worker) return Promise.resolve(filterAssets(assets, cx, cz, chunkSize));
     const id = ++requestId;
     return new Promise((resolve) => {
-      pending.set(id, resolve);
-      worker.postMessage({ id, type: 'select-assets', assets, cx, cz, chunkSize });
+      pending.set(id, { resolve, assets, cx, cz });
+      try {
+        worker.postMessage({ id, type: 'select-assets', assets, cx, cz, chunkSize });
+      } catch (error) {
+        pending.delete(id);
+        console.warn('[FLYLE HKGTAT0] Worker request failed; using main thread:', error);
+        resolve(filterAssets(assets, cx, cz, chunkSize));
+      }
     });
   }
 
-  if (worker) worker.addEventListener('message', (event) => {
-    const resolve = pending.get(event.data?.id);
-    if (!resolve) return;
-    pending.delete(event.data.id);
-    resolve(Array.isArray(event.data.assets) ? event.data.assets : []);
-  });
-
   async function loadChunk(cx, cz, targetGroup) {
     const key = cx + ':' + cz;
-    activeChunks.set(key, true);
+    activeChunks.add(key);
     try {
       const manifest = await readManifest();
-      if (manifest.status !== 'ready') return { loaded: 0, skipped: manifest.assets.length, reason: manifest.status };
-      const projected = manifest.assets
-        .filter((asset) => asset && asset.license?.status === 'verified' &&
-          typeof asset.glb === 'string' && asset.glb.endsWith('.glb') &&
-          Number.isFinite(asset.lat) && Number.isFinite(asset.lon))
-        .map((asset) => {
+      if (manifest.status !== 'ready') {
+        return { loaded: 0, skipped: manifest.assets.length, reason: manifest.status };
+      }
+
+      const projected = [];
+      for (const asset of manifest.assets) {
+        if (!asset || asset.license?.status !== 'verified' ||
+            typeof asset.glb !== 'string' || !asset.glb.toLowerCase().endsWith('.glb') ||
+            !Number.isFinite(asset.lat) || !Number.isFinite(asset.lon)) continue;
+        try {
           const point = project(asset.lat, asset.lon);
-          return { ...asset, x: point.x, z: point.z };
-        });
+          if (!Number.isFinite(point?.x) || !Number.isFinite(point?.z)) continue;
+          projected.push({ ...asset, x: point.x, z: point.z });
+        } catch (error) {
+          console.warn('[FLYLE HKGTAT0] invalid asset projection:', asset.id, error);
+        }
+      }
+
       const selected = await selectAssets(projected, cx, cz);
-      if (!activeChunks.has(key) || !targetGroup.parent) return { loaded: 0, skipped: selected.length, reason: 'chunk-disposed' };
+      if (!activeChunks.has(key) || !targetGroup.parent) {
+        return { loaded: 0, skipped: selected.length, reason: 'chunk-disposed' };
+      }
+
       let loaded = 0;
       for (const asset of selected) {
         if (!activeChunks.has(key) || !targetGroup.parent) break;
         try {
-          const gltf = await new Promise((resolve, reject) => loader.load(asset.glb, resolve, undefined, reject));
+          // Asset paths are authored relative to the published game page.
+          const assetUrl = new URL(asset.glb, document.baseURI).href;
+          const gltf = await new Promise((resolve, reject) => {
+            loader.load(assetUrl, resolve, undefined, reject);
+          });
           if (!activeChunks.has(key) || !targetGroup.parent) {
             disposeTree(gltf.scene);
             break;
           }
+
           const model = gltf.scene;
           model.name = 'hkgtat0-' + asset.id;
-          model.position.set(asset.x, terrainHeight(asset.x, asset.z) + (Number(asset.yOffset) || 0), asset.z);
-          model.rotation.y = Number(asset.rotationY) || 0;
-          const scale = Number(asset.scale) || 1;
-          model.scale.setScalar(scale);
+          const groundY = terrainHeight(asset.x, asset.z);
+          const yOffset = Number(asset.yOffset);
+          const scaleValue = Number(asset.scale);
+          model.position.set(
+            asset.x,
+            (Number.isFinite(groundY) ? groundY : 0) + (Number.isFinite(yOffset) ? yOffset : 0),
+            asset.z
+          );
+          model.rotation.y = Number.isFinite(Number(asset.rotationY)) ? Number(asset.rotationY) : 0;
+          model.scale.setScalar(Number.isFinite(scaleValue) && scaleValue > 0 ? scaleValue : 1);
           model.traverse((node) => {
             if (node.isMesh) {
               node.castShadow = true;
@@ -121,7 +182,10 @@ export function createHKGTAT0Streamer({ THREE, project, terrainHeight, chunkSize
   function dispose() {
     activeChunks.clear();
     if (worker) worker.terminate();
-    for (const resolve of pending.values()) resolve([]);
+    worker = null;
+    for (const request of pending.values()) {
+      request.resolve(filterAssets(request.assets, request.cx, request.cz, chunkSize));
+    }
     pending.clear();
   }
 
