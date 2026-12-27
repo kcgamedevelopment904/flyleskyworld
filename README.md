@@ -6,6 +6,10 @@
 
 GitHub Pages：`https://kcgamedevelopment904.github.io/flyleskyworld/`
 
+## 更新日誌
+
+[查看開發與部署更新日誌](docs/UPDATE_LOG.md)
+
 ## 操作
 
 | 平台 | 操作 |
