@@ -1554,8 +1554,8 @@ function buildChunk(cx, cz) {
     ch.busStopRefs = [];
     for (const s of data.busStops) { ch.busStopRefs.push(makeBusStop(s, group)); ch.busStops.push(s); }
   }
-  const chunkGeoCenter = proj.toLatLon(cx * CHUNK + CHUNK / 2, cz * CHUNK + CHUNK / 2);
-  if (chunkGeoCenter && inSaikung(chunkGeoCenter.lat, chunkGeoCenter.lon)) makeSaiKungLandmarkSigns(group, cx, cz);
+  const saikungChunkCenter = proj.toLatLon(cx * CHUNK + CHUNK / 2, cz * CHUNK + CHUNK / 2);
+  if (saikungChunkCenter && inSaikung(saikungChunkCenter.lat, saikungChunkCenter.lon)) makeSaiKungLandmarkSigns(group, cx, cz);
   scene.add(group);
   chunks.set(key, ch);
   return ch;
