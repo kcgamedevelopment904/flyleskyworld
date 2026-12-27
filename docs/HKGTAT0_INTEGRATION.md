@@ -31,3 +31,7 @@
 - Worker 只做資料篩選；WebGL/Three.js 建模仍在主執行緒。
 - 每個 chunk 卸載時取消未完成的載入，既有 Three.js 地圖和遊戲系統保持原樣。
 - 目前 manifest 為空，沒有任何 HKGTAT0 模型會進入正式遊戲。
+
+
+## 最新來源審核
+進一步的 FBX 抽樣、座標風險及香港地政總署官方免費 3D 資料/API 替代方案見 [HKGTAT0_SOURCE_AUDIT_2026-12-27.md](./HKGTAT0_SOURCE_AUDIT_2026-12-27.md)。
