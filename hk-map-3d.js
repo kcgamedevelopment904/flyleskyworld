@@ -633,8 +633,8 @@ async function loadElevationNeighborhood(lat, lon, radius = 3) {
   elevationSource = routeCovered ? 'AWS Terrarium DEM · Sai Kung route covered' :
     loaded > 0 ? 'partial AWS DEM · Sai Kung route using fallback' : 'procedural fallback · Sai Kung route DEM unavailable';
   if (loaded > 0) {
-    if ($('load-label') && !G.ready) $('load-label').textContent = coreLoaded ?
-      routeCovered ? '西貢別墅至市中心實測高程已載入' : '西貢部分高程已載入；主路線暫用備援地形';
+    if ($('load-label') && !G.ready) $('load-label').textContent = routeCovered ?
+      '西貢別墅至市中心實測高程已載入' : '西貢部分高程已載入；主路線暫用備援地形';
     if (G.ready && typeof buildTerrain === 'function') {
       refreshElevationWorld();
       toast(routeCovered ? '⛰️ 西貢別墅至市中心實測高程已套用。' :
@@ -4536,7 +4536,7 @@ async function boot() {
   animate();
 }
 window.FLYLE_DEBUG = {
-  G, THREE, terrainHeight, get playerCar() { return playerCar; }, get walker() { return walker; }, get demTileCount() { return elevationTiles.size; }, get demSource() { return elevationSource; }, get demStatus() { return getSaiKungDemStatus(); }, get villaGroup() { return villaGroup; },
+  G, THREE, terrainHeight, get playerCar() { return playerCar; }, get walker() { return walker; }, get demTileCount() { return elevationTiles.size; }, get demSource() { return elevationSource; }, get demStatus() { return getSaiKungDemStatus(); }, get villaGroup() { return villaGroup; }, get villaSpawn() { return { ...villaSpawn }; },
   get towState() { return towState; }, updateTowTruck,
   get camera() { return camera; }, get scene() { return scene; }, get renderer() { return renderer; },
   get chunks() { return chunks; }, get driveway() { return drivewaySamples; },
