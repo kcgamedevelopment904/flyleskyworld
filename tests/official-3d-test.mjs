@@ -19,6 +19,8 @@ assert.match(page, /type="module" src="\.\/app\.js"/);
 assert.match(app, /https:\/\/data\.map\.gov\.hk\/api\/3d-data\/3dtiles\/f2\/tileset\.json/);
 assert.match(app, /Cesium3DTileset\.fromUrl/);
 assert.match(app, /cacheBytes/);
+assert.match(app, /requestRenderMode: false/);
+assert.match(app, /targetFrameRate: 30/);
 assert.match(app, /maximumCacheOverflowBytes/);
 assert.match(app, /maximumScreenSpaceError/);
 assert.match(app, /tileLoad/);
