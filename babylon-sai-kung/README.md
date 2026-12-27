@@ -20,3 +20,14 @@
 
 ## 開啟
 https://kcgamedevelopment904.github.io/flyleskyworld/babylon-sai-kung/
+
+
+## 模組化架構（第一階段）
+- `src/app.js`：啟動流程與模組協調。
+- `src/engine.js`：Babylon.js 引擎建立、裝置效能設定及 resize。
+- `src/world-worker-client.js`：背景世界資料生成的 Worker 通訊，並提供不支援 Worker 時的備援。
+- `workers/world.worker.js`：在背景計算地形頂點、索引及建築配置。
+- `src/world.js`：把資料轉成 Babylon.js 地形、道路、建築及別墅標記。
+- `src/ui.js`：畫質、視角及狀態 HUD 操作。
+
+目前只把 Babylon.js 實驗分頁模組化；正式 Three.js 遊戲仍保持原樣。Worker 只負責計算資料，WebGL 建立及渲染仍在主執行緒。下一階段才會按測試結果逐步移植地理資料、真實地形和資產。
