@@ -517,14 +517,14 @@ function refreshElevationWorld() {
   }
   elevationRefreshPending = false;
 }
-function elevationTileXY(lat, lon, z = DEM_TERRAIN_ZOOM) {
+function elevationTileXY(lat, lon, z = 15) {
   const n = 2 ** z, safeLat = clamp(lat, -85.0511, 85.0511);
   const x = Math.floor((lon + 180) / 360 * n);
   const r = safeLat * DEG;
   const y = Math.floor((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n);
   return { x: clamp(x, 0, n - 1), y: clamp(y, 0, n - 1), z, n };
 }
-async function loadElevationTile(x, y, z = DEM_TERRAIN_ZOOM) {
+async function loadElevationTile(x, y, z = 15) {
   const key = `${z}/${x}/${y}`;
   if (elevationTiles.has(key)) return elevationTiles.get(key);
   if (elevationPending.has(key)) return elevationPending.get(key);
@@ -553,11 +553,16 @@ function sampleElevation(lat, lon) {
   const n = t.n, fx = (lon + 180) / 360 * n - t.x;
   const r = clamp(lat, -85.0511, 85.0511) * DEG;
   const fy = (1 - Math.asinh(Math.tan(r)) / Math.PI) / 2 * n - t.y;
-  const px = clamp(Math.floor(fx * tile.width), 0, tile.width - 1), py = clamp(Math.floor(fy * tile.height), 0, tile.height - 1);
-  const i = (py * tile.width + px) * 4, d = tile.data;
-  return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768;
+  // Bilinear interpolation reduces visible stepping between DEM pixels.
+  const px = clamp(fx * tile.width - 0.5, 0, tile.width - 1);
+  const py = clamp(fy * tile.height - 0.5, 0, tile.height - 1);
+  const x0 = Math.floor(px), y0 = Math.floor(py);
+  const x1 = Math.min(x0 + 1, tile.width - 1), y1 = Math.min(y0 + 1, tile.height - 1);
+  const tx = px - x0, ty = py - y0, d = tile.data;
+  const read = (x, y) => { const i = (y * tile.width + x) * 4; return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768; };
+  return lerp(lerp(read(x0, y0), read(x1, y0), tx), lerp(read(x0, y1), read(x1, y1), tx), ty);
 }
-async function loadElevationNeighborhood(lat, lon, radius = 1) {
+async function loadElevationNeighborhood(lat, lon, radius = 2) {
   const t = elevationTileXY(lat, lon), center = `${t.z}/${t.x}/${t.y}`;
   if (center === elevationCenterKey) return;
   elevationCenterKey = center;
@@ -851,6 +856,7 @@ function reindexWorld() {
 function makeRoadMesh(segs) {
   const pos = [], uv = [], idx = [];
   const yPos = [], yIdx = [], wPos = [], wIdx = [];
+  const edgePos = [], edgeIdx = [];
   const junctions = new Map();
   function addQuad(out, indices, points) {
     const base = out.length / 3;
@@ -887,14 +893,35 @@ function makeRoadMesh(segs) {
       if (!junctions.has(key)) junctions.set(key, { x, z, roads: [] });
       junctions.get(key).roads.push({ s, inwardX, inwardZ });
     }
-    // 兩條分開的雙黃實線，逐段加密並貼合每個當地地形樣本。
+    // 主要道路：雙黃中心線及兩側白色路緣線，均逐段貼合 DEM 高程。
     if (s.major && len > 6) {
-      const steps = Math.max(1, Math.ceil(len / 10));
+      const steps = Math.max(1, Math.ceil(len / 8));
       for (const off of [-0.16, 0.16]) for (let i = 0; i < steps; i++) {
         const t0 = i / steps, t1 = (i + 1) / steps;
         const x0 = lerp(s.ax, s.bx, t0) + nx * off, z0 = lerp(s.az, s.bz, t0) + nz * off;
         const x1 = lerp(s.ax, s.bx, t1) + nx * off, z1 = lerp(s.az, s.bz, t1) + nz * off;
         addGroundQuad(yPos, yIdx, x0 - ex * 0.055, z0 - ez * 0.055, x1 + ex * 0.055, z1 + ez * 0.055, 0.085, 0.055);
+      }
+      for (const side of [-1, 1]) {
+        const edgeOffset = Math.max(0.25, hw - 0.28) * side;
+        for (let i = 0; i < steps; i++) {
+          const t0 = i / steps, t1 = (i + 1) / steps;
+          const x0 = lerp(s.ax, s.bx, t0) + nx * edgeOffset, z0 = lerp(s.az, s.bz, t0) + nz * edgeOffset;
+          const x1 = lerp(s.ax, s.bx, t1) + nx * edgeOffset, z1 = lerp(s.az, s.bz, t1) + nz * edgeOffset;
+          addGroundQuad(edgePos, edgeIdx, x0 - ex * 0.06, z0 - ez * 0.06, x1 + ex * 0.06, z1 + ez * 0.06, 0.09, 0.07);
+        }
+      }
+      // Wide carriageways receive broken white lane separators.
+      if (s.w >= 12) {
+        const laneOffset = Math.min(2.0, hw * 0.42);
+        const dashCount = Math.max(1, Math.floor(len / 12));
+        for (const side of [-1, 1]) for (let i = 0; i < dashCount; i++) {
+          const t0 = (i * 12 + 1.5) / len, t1 = Math.min(1, (i * 12 + 6.5) / len);
+          if (t0 >= 1 || t1 <= t0) continue;
+          const x0 = lerp(s.ax, s.bx, t0) + nx * laneOffset * side, z0 = lerp(s.az, s.bz, t0) + nz * laneOffset * side;
+          const x1 = lerp(s.ax, s.bx, t1) + nx * laneOffset * side, z1 = lerp(s.az, s.bz, t1) + nz * laneOffset * side;
+          addGroundQuad(wPos, wIdx, x0, z0, x1, z1, 0.095, 0.065);
+        }
       }
     }
   }
@@ -943,6 +970,10 @@ function makeRoadMesh(segs) {
   if (wPos.length) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wPos, 3));
     g.setIndex(wIdx); g.computeVertexNormals(); group.add(new THREE.Mesh(g, MAT.lineW));
+  }
+  if (edgePos.length) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(edgePos, 3));
+    g.setIndex(edgeIdx); g.computeVertexNormals(); group.add(new THREE.Mesh(g, MAT.lineW));
   }
   return group;
 }
@@ -2670,7 +2701,7 @@ function buildAirportScene(ap) {
 let terrainMesh = null;
 let terrainCenter = { x: 1e9, z: 1e9 };
 function buildTerrain(cx = 0, cz = 0) {
-  const size = 2400, seg = 160;
+  const size = 2400, seg = 320;
   if (terrainMesh) { scene.remove(terrainMesh); terrainMesh.geometry.dispose(); }
   const geo = new THREE.PlaneGeometry(size, size, seg, seg);
   geo.rotateX(-Math.PI / 2);
