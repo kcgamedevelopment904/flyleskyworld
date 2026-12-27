@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#08080a">
+<meta name="description" content="FLYLE 遊戲檔案安全管理中心">
+<title>FLYLE｜管理中心</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<main class="shell">
+  <header class="topbar">
+    <a class="brand" href="./">FLYLE <span>管理中心</span></a>
+    <a class="back" href="./">返回遊戲 ↗</a>
+  </header>
+  <section id="notice" class="notice" role="status">正在檢查管理中心設定…</section>
+  <section id="login-view" class="panel login-panel" hidden>
+    <div class="eyebrow">SECURE ACCESS</div><h1>管理員登入</h1>
+    <p class="muted">只允許已獲管理員授權的帳戶進入。此頁不設公開註冊。</p>
+    <form id="login-form">
+      <label for="email">登入電郵</label><input id="email" type="email" autocomplete="username" required>
+      <label for="password">密碼</label><input id="password" type="password" autocomplete="current-password" required>
+      <button class="primary" type="submit">安全登入</button>
+    </form>
+    <p class="small muted">登入資料只會送往 Supabase Auth，不會寫入本網站程式碼或瀏覽器儲存空間。</p>
+  </section>
+  <section id="app-view" hidden>
+    <div class="welcome"><div><div class="eyebrow">CONTROL ROOM</div><h1>遊戲檔案管理</h1><p id="account-label" class="muted"></p></div><button id="logout" class="quiet">登出</button></div>
+    <nav class="tabs" aria-label="管理分頁">
+      <button class="tab active" data-tab="files">檔案管理</button>
+      <button class="tab" data-tab="categories">分類管理</button>
+      <button class="tab" data-tab="security">安全狀態</button>
+    </nav>
+    <section id="tab-files" class="panel tab-panel">
+      <div class="section-head"><div><h2>遊戲檔案</h2><p class="muted">檔案存放於私人 Storage Bucket，只有管理員可存取。</p></div></div>
+      <div class="toolbar"><input id="search" type="search" placeholder="搜尋檔案名稱…"><select id="category-filter"><option value="">所有分類</option></select></div>
+      <form id="upload-form" class="upload">
+        <label class="file-pick">選擇檔案<input id="file-input" type="file" required></label>
+        <select id="upload-category" required aria-label="選擇檔案分類"></select>
+        <button class="primary" type="submit">上載檔案</button>
+      </form>
+      <div id="file-list" class="file-list"><p class="muted">登入後載入檔案。</p></div>
+    </section>
+    <section id="tab-categories" class="panel tab-panel" hidden>
+      <h2>檔案分類</h2><p class="muted">分類由資料庫管理，不會寫死在登入帳戶或密碼設定中。</p>
+      <form id="category-form" class="category-form"><input id="new-category" maxlength="48" placeholder="新增分類名稱" required><button class="primary" type="submit">新增分類</button></form>
+      <div id="category-list" class="category-list"></div>
+    </section>
+    <section id="tab-security" class="panel tab-panel" hidden>
+      <h2>安全狀態</h2>
+      <ul class="security-list">
+        <li><span>登入驗證</span><b>Supabase Auth</b></li>
+        <li><span>檔案儲存</span><b>私人 Bucket</b></li>
+        <li><span>資料庫存取</span><b>Row Level Security</b></li>
+        <li><span>管理權限</span><b>伺服器端角色檢查</b></li>
+        <li><span>公開註冊</span><b>已停用於此介面</b></li>
+      </ul>
+      <p class="small muted">重要：畫面上的按鈕不是安全邊界。真正的權限由 Supabase 資料庫及 Storage Policies 強制執行。</p>
+    </section>
+  </section>
+  <footer>FLYLE Management · 不要把密碼、Service Role Key 或私密金鑰放進 GitHub。</footer>
+</main>
+<script type="module" src="admin.js"></script>
+</body></html>
