@@ -511,34 +511,12 @@ function makeProceduralRoads(cx, cz, city) {
   return segs;
 }
 function makeProceduralBuildings(segs, cx, cz) {
-  const list = [];
-  for (const s of segs) {
-    if (list.length > 70) break;
-    const dx = s.bx - s.ax, dz = s.bz - s.az;
-    const len = Math.hypot(dx, dz);
-    const nx = -dz / len, nz = dx / len;
-    const steps = Math.floor(len / 46);
-    for (let i = 0; i < steps; i++) {
-      if (list.length > 70) break;
-      for (const side of [-1, 1]) {
-        const t = (i + 0.5) / steps;
-        const px = lerp(s.ax, s.bx, t) + nx * side * (s.w / 2 + rand(7, 15));
-        const pz = lerp(s.az, s.bz, t) + nz * side * (s.w / 2 + rand(7, 15));
-        if (Math.hypot(px - (cx * CHUNK + 400), pz - (cz * CHUNK + 400)) > 430) continue;
-        const w = rand(9, 20), d = rand(9, 18), h = rand(8, 46);
-        list.push({
-          h, t: pick(['residential', 'commercial', 'hotel']),
-          p: [
-            [proj.toLatLon(px - w / 2, pz - d / 2).lat, proj.toLatLon(px - w / 2, pz - d / 2).lon],
-            [proj.toLatLon(px + w / 2, pz - d / 2).lat, proj.toLatLon(px + w / 2, pz - d / 2).lon],
-            [proj.toLatLon(px + w / 2, pz + d / 2).lat, proj.toLatLon(px + w / 2, pz + d / 2).lon],
-            [proj.toLatLon(px - w / 2, pz + d / 2).lat, proj.toLatLon(px - w / 2, pz + d / 2).lon]
-          ]
-        });
-      }
-    }
-  }
-  return list;
+  // Deterministic fallback only: mapped OSM footprints always take priority.
+  return generateProceduralBuildings(segs, cx, cz, (x, z) => proj.toLatLon(x, z), {
+    chunkSize: CHUNK,
+    maxBuildings: 70,
+    edgeRadius: CHUNK * 0.5375
+  });
 }
 
 // ---------------------------------------------------------------------------
