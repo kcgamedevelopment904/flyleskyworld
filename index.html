@@ -495,7 +495,7 @@ body.touch #speed-num{font-size:46px}
     <div class="load-tag">全球巨星 · 香港行政長官 · 李嘉誠孫仔<br>GTA 次世代 · 1:1 真實世界開放世界</div>
     <div class="load-bar-wrap">
       <div class="load-bar"><i id="load-progress"></i></div>
-      <div class="load-status"><span id="load-label">正在初始化世界引擎…</span><span id="load-pct">0%</span></div>
+      <div class="load-status"><span id="load-label">FLYLE v2026.12.27-2：網頁已載入，正在啟動診斷器…</span><span id="load-pct">0%</span></div>
     </div>
     <button id="start-btn" class="hidden">點擊進入香港</button>
     <div class="load-note">建議使用 Chrome / Edge / Safari 最新版本 · 首次載入需要下載真實地圖資料<br>駕駛：WASD／方向鍵 · F 下車／上車 · 手機：左搖桿＋右側踏板與 F 鍵 · P 開啟黃金手機</div>
@@ -888,51 +888,57 @@ body.touch #speed-num{font-size:46px}
     }
   });
 </script>
-<script type="module">
-  // Visible startup watchdog: distinguish a stalled module graph from a
-  // module that loaded but never advanced the game boot sequence.
-  const label = document.getElementById('load-label');
-  const pct = document.getElementById('load-pct');
-  let moduleSettled = false;
-  let watchdogStage = 'module';
-  const watchdog = setTimeout(function () {
-    if (moduleSettled) {
-      if (label) label.textContent = '模組已載入，但遊戲初始化仍未完成。請記下這行文字。';
-    } else {
-      if (label) label.textContent = '診斷：遊戲模組仍未完成載入（已等待 15 秒）。請記下這行文字。';
-    }
-    if (pct && pct.textContent === '0%') pct.textContent = '診斷中';
-  }, 15000);
+<script>
+  // Keep the watchdog in a classic script: it must still run when ES modules
+  // or import maps fail. This is deliberately independent of the game module.
+  (function () {
+    var label = document.getElementById('load-label');
+    var pct = document.getElementById('load-pct');
+    var moduleSettled = false;
+    if (label) label.textContent = 'FLYLE 診斷 v2026.12.27-2：正在啟動載入監察器…';
 
-  window.addEventListener('error', function (event) {
-    if (!label) return;
-    if (event && event.message) {
-      label.textContent = '診斷：程式執行錯誤：' + event.message;
-    }
-  }, true);
-
-  import('./hk-map-3d.js?v=d2aff5f7').then(function () {
-    moduleSettled = true;
-    watchdogStage = 'boot';
-    clearTimeout(watchdog);
-    // If boot() has not moved the progress bar, show a clear second-stage
-    // message rather than leaving the user with an unexplained 0%.
-    setTimeout(function () {
-      if (pct && pct.textContent === '0%' && label) {
-        label.textContent = '診斷：遊戲模組已載入，但初始化尚未回報進度。';
-        pct.textContent = '診斷中';
+    var watchdog = window.setTimeout(function () {
+      if (!moduleSettled) {
+        if (label) label.textContent = '診斷 v2026.12.27-2：遊戲模組仍未載入完成；請記下這行文字。';
+      } else if (pct && pct.textContent === '0%') {
+        if (label) label.textContent = '診斷 v2026.12.27-2：模組已載入，但遊戲初始化未回報進度。';
       }
+      if (pct && pct.textContent === '0%') pct.textContent = '診斷中';
     }, 12000);
-  }).catch(function (error) {
-    moduleSettled = true;
-    clearTimeout(watchdog);
-    console.error('FLYLE MODULE LOAD ERROR', error);
-    if (label) {
-      const detail = error && error.message ? error.message : String(error);
-      label.textContent = '診斷：遊戲模組載入失敗：' + detail;
-    }
-    if (pct) pct.textContent = '載入失敗';
-  });
+
+    window.addEventListener('error', function (event) {
+      if (label && event && event.message) {
+        label.textContent = '診斷 v2026.12.27-2：程式錯誤：' + event.message;
+      }
+    }, true);
+    window.addEventListener('unhandledrejection', function (event) {
+      if (!label) return;
+      var reason = event && event.reason;
+      label.textContent = '診斷 v2026.12.27-2：載入錯誤：' +
+        (reason && reason.message ? reason.message : String(reason));
+    });
+
+    // Dynamic import is valid in a classic script in modern browsers. If module
+    // loading/import maps are unsupported or a dependency fails, this catch
+    // runs while the classic-script watchdog remains active.
+    import('./hk-map-3d.js?v=classic-watchdog-20261227').then(function () {
+      moduleSettled = true;
+      window.clearTimeout(watchdog);
+      window.setTimeout(function () {
+        if (pct && pct.textContent === '0%' && label) {
+          label.textContent = '診斷 v2026.12.27-2：模組已載入，但 boot() 沒有回報進度。';
+          pct.textContent = '診斷中';
+        }
+      }, 12000);
+    }).catch(function (error) {
+      moduleSettled = true;
+      window.clearTimeout(watchdog);
+      console.error('FLYLE MODULE LOAD ERROR', error);
+      var detail = error && error.message ? error.message : String(error);
+      if (label) label.textContent = '診斷 v2026.12.27-2：遊戲模組載入失敗：' + detail;
+      if (pct) pct.textContent = '載入失敗';
+    });
+  })();
 </script>
 </body>
 </html>
