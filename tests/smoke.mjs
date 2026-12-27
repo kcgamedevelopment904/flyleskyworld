@@ -26,8 +26,8 @@ assert.match(engine, /Wide carriageways receive broken white lane separators|if 
 assert.match(p2, /if \(s\.w >= 12\)/);
 assert.match(engine, /elevationRetryTimer = setTimeout/);
 assert.match(p1, /elevationRetryTimer = setTimeout/);
-assert.match(engine, /Math\\.min\\(6, jobs\\.length\\)/);
-assert.match(p1, /Math\\.min\\(6, jobs\\.length\\)/);
+assert.match(engine, /Math\.min\(6, jobs\.length\)/);
+assert.match(p1, /Math\.min\(6, jobs\.length\)/);
 assert.match(engine, /function osmRoadWidth\(tags\)/);
 assert.match(p2, /function osmRoadWidth\(tags\)/);
 assert.match(engine, /const defaults = \{ motorway: 22/);
