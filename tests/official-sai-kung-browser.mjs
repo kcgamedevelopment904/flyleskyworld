@@ -10,14 +10,18 @@ const mime = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml'
+  '.svg': 'image/svg+xml',
+  '.wasm': 'application/wasm',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff'
 };
 
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url, 'http://127.0.0.1');
     const pathname = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
-    const filename = path.resolve(root, '.' + pathname);
+    const requestedPath = path.resolve(root, '.' + pathname);
+    const filename = pathname.endsWith('/') ? path.join(requestedPath, 'index.html') : requestedPath;
     assert.ok(filename.startsWith(root + path.sep) || filename === path.join(root, 'index.html'), 'path must stay inside workspace');
     const body = await readFile(filename);
     response.writeHead(200, {
