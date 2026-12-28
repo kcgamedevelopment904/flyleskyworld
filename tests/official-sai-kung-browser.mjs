@@ -37,6 +37,44 @@ const baseUrl = 'http://127.0.0.1:' + address.port + '/official-sai-kung-test/';
 const failures = [];
 const results = [];
 
+async function waitForViewerOrExplain(page, profile, screenshotPath, browserErrors, failedRequests, badResponses) {
+  await page.waitForFunction(() => !!document.querySelector('#cesiumContainer .cesium-viewer'), null, { timeout: 30000 }).catch(() => {});
+  const diagnostics = await page.evaluate(() => {
+    const canvas = [...document.querySelectorAll('#cesiumContainer canvas')];
+    let webgl = 'unavailable';
+    try {
+      const probe = document.createElement('canvas');
+      webgl = probe.getContext('webgl2') ? 'webgl2' : probe.getContext('webgl') ? 'webgl' : 'no-context';
+    } catch (error) {
+      webgl = 'error: ' + error.message;
+    }
+    return {
+      readyState: document.readyState,
+      cesiumGlobal: !!window.Cesium,
+      viewerConstructor: typeof window.Cesium?.Viewer,
+      ellipsoidTerrainProvider: typeof window.Cesium?.EllipsoidTerrainProvider,
+      viewerElement: !!document.querySelector('#cesiumContainer .cesium-viewer'),
+      canvasCount: canvas.length,
+      canvasDimensions: canvas.map((item) => [item.width, item.height]),
+      webglProbe: webgl,
+      connectionState: document.querySelector('#connection-state')?.textContent,
+      connectionError: document.querySelector('#connection-error')?.textContent,
+      mapMessage: document.querySelector('#map-loading')?.innerText,
+      cesiumScript: document.querySelector('script[src*="Cesium.js"]')?.src,
+      cesiumResources: performance.getEntriesByType('resource').filter((item) => item.name.includes('Cesium.js') || item.name.includes('cesium@')).map((item) => ({ name: item.name, duration: Math.round(item.duration), bytes: item.transferSize }))
+    };
+  });
+  await page.screenshot({ path: screenshotPath, fullPage: true }).catch(() => {});
+  if (!diagnostics.viewerElement || !diagnostics.cesiumGlobal || diagnostics.canvasCount === 0) {
+    throw new Error(profile + ' could not initialize Cesium Viewer: ' + JSON.stringify({
+      diagnostics,
+      browserErrors: browserErrors.slice(-15),
+      failedRequests: failedRequests.slice(-15),
+      badResponses: badResponses.slice(-15)
+    }));
+  }
+}
+
 async function checkDesktop() {
   const browser = await chromium.launch({
     headless: true,
@@ -45,15 +83,20 @@ async function checkDesktop() {
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
     const page = await context.newPage();
-    page.on('pageerror', (error) => failures.push('Desktop Chromium page error: ' + error.message));
+    const browserErrors = [];
+    const failedRequests = [];
+    const badResponses = [];
+    page.on('pageerror', (error) => { browserErrors.push('pageerror: ' + error.message); failures.push('Desktop Chromium page error: ' + error.message); });
+    page.on('console', (message) => { if (message.type() === 'error') browserErrors.push('console: ' + message.text()); });
+    page.on('requestfailed', (request) => failedRequests.push({ url: request.url(), error: request.failure()?.errorText }));
+    page.on('response', (response) => { if (response.status() >= 400) badResponses.push({ url: response.url(), status: response.status() }); });
     const officialRequests = [];
     page.on('request', (request) => {
       if (request.url().includes('data.map.gov.hk')) officialRequests.push(request.url());
     });
 
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('#cesiumContainer .cesium-viewer', { timeout: 60000 });
-    await page.waitForFunction(() => window.Cesium?.Viewer && document.querySelectorAll('#cesiumContainer canvas').length > 0, null, { timeout: 60000 });
+    await waitForViewerOrExplain(page, 'Desktop Chromium', '.artifacts/official-sai-kung-test/desktop-chromium-diagnostics.png', browserErrors, failedRequests, badResponses);
     assert.equal(await page.locator('#device-mode').innerText(), '桌面');
     assert.equal(await page.locator('#load-data').isDisabled(), true, 'official data must remain blocked until guardian confirmation');
     assert.equal(await page.locator('#remove-data').isDisabled(), true);
@@ -98,15 +141,20 @@ async function checkTabletWebKit() {
       locale: 'zh-TW'
     });
     const page = await context.newPage();
-    page.on('pageerror', (error) => failures.push('Tablet WebKit page error: ' + error.message));
+    const browserErrors = [];
+    const failedRequests = [];
+    const badResponses = [];
+    page.on('pageerror', (error) => { browserErrors.push('pageerror: ' + error.message); failures.push('Tablet WebKit page error: ' + error.message); });
+    page.on('console', (message) => { if (message.type() === 'error') browserErrors.push('console: ' + message.text()); });
+    page.on('requestfailed', (request) => failedRequests.push({ url: request.url(), error: request.failure()?.errorText }));
+    page.on('response', (response) => { if (response.status() >= 400) badResponses.push({ url: response.url(), status: response.status() }); });
     const officialRequests = [];
     page.on('request', (request) => {
       if (request.url().includes('data.map.gov.hk')) officialRequests.push(request.url());
     });
 
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
-    await page.waitForSelector('#cesiumContainer .cesium-viewer', { timeout: 60000 });
-    await page.waitForFunction(() => window.Cesium?.Viewer && document.querySelectorAll('#cesiumContainer canvas').length > 0, null, { timeout: 60000 });
+    await waitForViewerOrExplain(page, 'Tablet WebKit touch emulation', '.artifacts/official-sai-kung-test/tablet-webkit-diagnostics.png', browserErrors, failedRequests, badResponses);
     assert.equal(await page.locator('#device-mode').innerText(), '觸控裝置');
     assert.equal(await page.locator('#load-data').isDisabled(), true);
     await page.locator('[data-quality="detail"]').tap();
@@ -143,12 +191,12 @@ async function checkTabletWebKit() {
 
 try {
   await (await import('node:fs/promises')).mkdir('.artifacts/official-sai-kung-test', { recursive: true });
-  await checkDesktop();
-  await checkTabletWebKit();
-  assert.deepEqual(failures, [], 'no uncaught page errors');
-  console.log(JSON.stringify({ status: 'passed', results, pageErrors: failures }, null, 2));
+  try { await checkDesktop(); } catch (error) { failures.push('Desktop test failed: ' + error.message); }
+  try { await checkTabletWebKit(); } catch (error) { failures.push('Tablet WebKit test failed: ' + error.message); }
+  assert.deepEqual(failures, [], 'desktop and tablet browser checks must pass without page errors');
+  console.log(JSON.stringify({ status: 'passed', results, failures }, null, 2));
 } catch (error) {
-  console.error(JSON.stringify({ status: 'failed', results, pageErrors: failures, error: error.message }, null, 2));
+  console.error(JSON.stringify({ status: 'failed', results, failures, error: error.message }, null, 2));
   process.exitCode = 1;
 } finally {
   await new Promise((resolve) => server.close(resolve));
