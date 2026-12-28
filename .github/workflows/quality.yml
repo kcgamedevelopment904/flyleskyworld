@@ -16,15 +16,42 @@ jobs:
           node-version: 22
       - name: Check JavaScript module syntax
         run: |
-          for file in hk-map-3d.js world-map-data.js src/p1.js src/p2.js src/p4.js; do
+          for file in hk-map-3d.js world-map-data.js src/p1.js src/p2.js src/p4.js src/hkgtat0-streamer.js src/workers/hkgtat0-chunk.worker.js official-sai-kung-test/app.js; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
       - name: Run project smoke checks
         run: node tests/smoke.mjs
+      - name: Run HKGTAT0 pipeline safety checks
+        run: node tests/hkgtat0-streamer.mjs
+      - name: Run official Sai Kung 3D test checks
+        run: node tests/official-3d-test.mjs
       - name: Run deterministic city-generation tests
         run: node tests/city-generation.mjs
       - name: Run mapped building-footprint tests
         run: node tests/building-footprints.mjs
       - name: Run Sai Kung streetscape tests
         run: node tests/saikung-streetscape.mjs
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium webkit
+      - name: Run desktop Chromium and tablet WebKit touch tests
+        run: node tests/official-sai-kung-browser.mjs
+      - name: Upload desktop and tablet screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-sai-kung-browser-test
+          path: .artifacts/official-sai-kung-test/
+          if-no-files-found: ignore
+          retention-days: 7

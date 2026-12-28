@@ -676,6 +676,39 @@ function buildPuddles() {
 // Part 2 · 2km 地圖資料瓦片 + 800m 可視分塊串流、真實路網／建築
 // ===========================================================================
 const CHUNK = 800;
+
+// HKGTAT0 asset streaming is wired into the existing 800m chunk lifecycle,
+// but remains disabled until source licensing and geospatial metadata are verified.
+const HKGTAT0_STREAMING_ENABLED = false;
+let hkgtat0StreamerPromise = null;
+function streamHKGTAT0Chunk(cx, cz, targetGroup) {
+  if (!HKGTAT0_STREAMING_ENABLED) return;
+  if (!hkgtat0StreamerPromise) {
+    hkgtat0StreamerPromise = import('./src/hkgtat0-streamer.js')
+      .then(({ createHKGTAT0Streamer }) => createHKGTAT0Streamer({
+        THREE,
+        project: (lat, lon) => proj.toWorld(lat, lon),
+        terrainHeight: (x, z) => terrainHeight(x, z),
+        chunkSize: CHUNK
+      }))
+      .catch((error) => {
+        // A failed module/worker initialization must not poison all later attempts.
+        hkgtat0StreamerPromise = null;
+        throw error;
+      });
+  }
+  hkgtat0StreamerPromise.then(async (streamer) => {
+    const live = chunks.get(chunkKey(cx, cz));
+    if (!live || live.group !== targetGroup) return;
+    const result = await streamer.loadChunk(cx, cz, targetGroup);
+    if (result.loaded) console.info('[FLYLE HKGTAT0] chunk', cx, cz, result);
+  }).catch((error) => console.warn('[FLYLE HKGTAT0] streaming disabled for this chunk:', error));
+}
+function cancelHKGTAT0Chunk(cx, cz) {
+  if (hkgtat0StreamerPromise) {
+    hkgtat0StreamerPromise.then((streamer) => streamer.disposeChunk(cx, cz)).catch(() => {});
+  }
+}
 const OSM_TILE_SIZE = 2000;
 const chunks = new Map();
 const roadSegs = [];
@@ -1440,9 +1473,11 @@ function buildChunk(cx, cz) {
   if (saikungChunkCenter && inSaikung(saikungChunkCenter.lat, saikungChunkCenter.lon)) makeSaiKungLandmarkSigns(group, cx, cz);
   scene.add(group);
   chunks.set(key, ch);
+  streamHKGTAT0Chunk(cx, cz, group);
   return ch;
 }
 function disposeChunk(ch) {
+  cancelHKGTAT0Chunk(ch.cx, ch.cz);
   scene.remove(ch.group);
   disposeObject(ch.group);
   if (ch.busStopRefs) for (const ref of ch.busStopRefs) { const i = busStopsWorld.indexOf(ref); if (i >= 0) busStopsWorld.splice(i, 1); }
