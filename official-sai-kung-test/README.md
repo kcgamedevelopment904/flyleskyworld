@@ -69,3 +69,19 @@
 - DATA.GOV.HK individualised models：https://data.gov.hk/en-data/dataset/hk-landsd-openmap-3d-visualisation-map-individualised-models
 - Open3Dhk Download API：https://3d.map.gov.hk/mapviewer/app/download-api/
 - CesiumJS downloads：https://cesium.com/downloads/
+
+
+## 自動瀏覽器測試結果（2026-12-28）
+
+GitHub Actions run #52297929968 已成功通過：
+
+- 桌面 Chromium（1440 × 1000）：Cesium Viewer 建立成功、WebGL canvas 數量為 1；鏡頭預設、畫質切換及監護人確認閘門均通過。
+- iPad Pro 11 尺寸的 WebKit 觸控模擬（834 × 1194、DPR 2）：Viewer 及 WebGL canvas 建立成功；viewport/page width 均為 834，沒有橫向溢出，Viewer 尺寸為 788 × 650；觸控鏡頭及畫質控制通過。
+- 兩種測試均確認未提供 API key 時，向地政總署 3D Tiles endpoint 的請求數量為 0。
+
+重要限制：
+
+- 這是 GitHub Actions 上的桌面 Chromium 和 iPad 尺寸 WebKit 觸控模擬，不是實體電腦或實體 iPadOS Safari 的測試。
+- 沒有 API key，因此本輪只驗證 CesiumJS Viewer、WebGL canvas、介面及安全閘門；沒有載入地政總署官方 tileset，不能視為已驗證西貢真實模型、地面貼合、官方資料載入速度或真機 FPS。
+- 實體裝置測試仍需在測試頁部署後，分別以電腦瀏覽器和 iPad Safari 開啟；載入官方模型前須先由監護人確認官方條款並取得 API key。
+- GitHub Actions 測試截圖 artifact：`official-sai-kung-browser-test`，workflow run #52297929968。
