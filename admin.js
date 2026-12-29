@@ -219,7 +219,8 @@ $("version-form").addEventListener("submit", async e => {
   }
   if (prUrl && !safeExternalUrl(prUrl)) { message("GitHub PR 連結格式不正確。", "error"); return; }
   if (commitSha && !/^[a-f0-9]{7,64}$/i.test(commitSha)) { message("Commit SHA 格式不正確。", "error"); return; }
-  const button = e.currentTarget.querySelector("button[type=submit]");
+  const form = e.currentTarget;
+  const button = form.querySelector("button[type=submit]");
   button.disabled = true;
   try {
     const { error } = await supabase.from("flyle_versions").insert({
@@ -229,7 +230,7 @@ $("version-form").addEventListener("submit", async e => {
       created_by: currentUser.id, release_date: new Date().toISOString().slice(0,10)
     });
     if (error) throw error;
-    e.currentTarget.reset();
+    form.reset();
     await loadVersions();
     message("版本紀錄已儲存至 Supabase，其他已登入的管理頁面會即時同步。", "ok");
   } catch (err) { message("新增版本紀錄失敗：" + err.message, "error"); }
