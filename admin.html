@@ -29,6 +29,7 @@
     <div class="welcome"><div><div class="eyebrow">CONTROL ROOM</div><h1>遊戲檔案管理</h1><p id="account-label" class="muted"></p></div><button id="logout" class="quiet">登出</button></div>
     <nav class="tabs" aria-label="管理分頁">
       <button class="tab active" data-tab="files">檔案管理</button>
+      <button class="tab" data-tab="versions">版本紀錄</button>
       <button class="tab" data-tab="categories">分類管理</button>
       <button class="tab" data-tab="security">安全狀態</button>
     </nav>
@@ -41,6 +42,40 @@
         <button class="primary" type="submit">上載檔案</button>
       </form>
       <div id="file-list" class="file-list"><p class="muted">登入後載入檔案。</p></div>
+    </section>
+    <section id="tab-versions" class="panel tab-panel" hidden>
+      <div class="section-head"><div><h2>FLYLE 版本庫</h2><p class="muted">版本資料存放在 Supabase，僅已授權管理員可讀取；資料更新會即時同步。</p></div></div>
+      <div id="version-stats" class="version-stats"></div>
+      <div class="toolbar version-toolbar">
+        <input id="version-search" type="search" placeholder="搜尋版本名稱、PR 編號或摘要…">
+        <select id="version-category-filter"><option value="">所有版本分類</option></select>
+        <select id="version-status-filter">
+          <option value="">所有狀態</option><option value="deployed">已部署</option>
+          <option value="merged">已合併</option><option value="open">開啟中／未合併</option>
+          <option value="closed_unmerged">已關閉未合併</option><option value="prototype">原型</option>
+          <option value="research">研究資料</option>
+        </select>
+      </div>
+      <div id="version-list" class="version-list"><p class="muted">登入後載入版本紀錄。</p></div>
+      <details class="version-add"><summary>新增版本紀錄</summary>
+        <form id="version-form">
+          <div class="version-form-grid">
+            <label>版本識別碼<input id="version-key" maxlength="80" placeholder="v2026.12.30-feature-name" required pattern="[A-Za-z0-9._-]+"></label>
+            <label>版本名稱<input id="version-title" maxlength="160" required></label>
+            <label>版本分類<select id="version-category" required></select></label>
+            <label>目前狀態<select id="version-status" required>
+              <option value="merged">已合併</option><option value="deployed">已部署</option><option value="open">開啟中／未合併</option><option value="closed_unmerged">已關閉未合併</option><option value="prototype">原型</option><option value="research">研究資料</option>
+            </select></label>
+            <label>所屬範圍<select id="version-scope" required>
+              <option value="production">正式遊戲</option><option value="prototype">獨立原型</option><option value="infrastructure">基礎設施</option><option value="documentation">文件</option><option value="database">資料庫</option><option value="research">研究</option>
+            </select></label>
+            <label>GitHub PR 連結（可留空）<input id="version-pr-url" type="url" placeholder="https://github.com/.../pull/33"></label>
+            <label>Commit SHA（可留空）<input id="version-commit" maxlength="64" placeholder="40 位 commit SHA"></label>
+            <label class="version-summary-field">版本摘要<textarea id="version-summary" rows="3" maxlength="2000" required placeholder="記錄此版本的改動及限制…"></textarea></label>
+          </div>
+          <button class="primary" type="submit">儲存版本紀錄</button>
+        </form>
+      </details>
     </section>
     <section id="tab-categories" class="panel tab-panel" hidden>
       <h2>檔案分類</h2><p class="muted">分類由資料庫管理，不會寫死在登入帳戶或密碼設定中。</p>
