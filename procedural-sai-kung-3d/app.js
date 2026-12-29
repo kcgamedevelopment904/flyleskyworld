@@ -219,6 +219,7 @@ marker(-150,112,'#d9ad62','villa');marker(175,-90,'#70c9dc','town');
 let renderedFrames=0;
 window.__FLYLE_TEST__={
   getState:()=>({renderedFrames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,canvasWidth:canvas.width,canvasHeight:canvas.height,sceneChildren:scene.children.length}),
+  getCameraPosition:()=>camera.position.toArray(),
   roads:streets.map(s=>({name:s.name,width:s.width,samples:s.samples.map(p=>({x:p.x,z:p.z}))})),
   intersections:intersectionSpecs.map(node=>({...node})),
   buildings:buildings.map(b=>({kind:b.userData.kind,x:b.position.x,z:b.position.z,footprintRadius:b.userData.footprintRadius,roadClearance:b.userData.roadClearance,nearestRoad:b.userData.nearestRoad})),
