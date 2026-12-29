@@ -51,6 +51,16 @@ jobs:
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium webkit
+      - name: Verify the main FLYLE game startup in Chromium
+        run: node tests/main-game-startup-browser.mjs
+      - name: Upload main FLYLE startup diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: main-game-startup-diagnostics
+          path: .artifacts/main-game-startup/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Run desktop Chromium and tablet WebKit touch tests
         run: node tests/official-sai-kung-browser.mjs
       - name: Run procedural Sai Kung Three.js desktop and iPad browser tests
