@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { createAudioSystem } from './src/audio-system.js';
 import { eastKowloonBuildingBudget, prioritizeEastKowloonBuildings } from './src/east-kowloon-plan.js';
 import { generateProceduralBuildings, prioritizeSaiKungBuildings } from './src/city-generation.js';
-import { projectBuildingFootprint } from './src/building-footprints.js';
+import { projectBuildingFootprint, polygonSelfIntersects } from './src/building-footprints.js';
 import { buildSaiKungSidewalks, saiKungLandmarksForChunk, buildSaiKungWindowPlacements } from './src/saikung-streetscape.js';
 import { createEastKowloonFbxRegion } from './src/east-kowloon-fbx.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
