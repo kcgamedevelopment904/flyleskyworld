@@ -148,7 +148,6 @@ def process_kmz(path: Path, out_path: Path, clip_geom, bbox_fallbacks=None):
         total_in = 0
         with archive.open(kml_name) as stream:
             context = ET.iterparse(stream, events=("end",))
-            root = context.root
             for _, elem in context:
                 if elem.tag == KML_NS + "Placemark":
                     total_in += 1
@@ -187,8 +186,6 @@ def process_kmz(path: Path, out_path: Path, clip_geom, bbox_fallbacks=None):
                                 },
                             })
                     elem.clear()
-                    if total_in % 2000 == 0:
-                        root.clear()
         size = write_feature_collection(out_path, features)
         return {
             "status": "processed",
