@@ -215,7 +215,7 @@ def process_kmz(path: Path, out_path: Path, clip_geom, bbox_fallbacks=None):
         }
 
 
-def arcgis_points(path: Path, clip_geom):
+def arcgis_points(path: Path, clip_geom, bbox_fallbacks=None):
     result = []
     if not path.exists():
         return result
@@ -246,7 +246,7 @@ def point_in_scope(point, clip_geom, bbox_fallbacks):
 def process_facilities(clip_geom, bbox_fallbacks):
     report = {}
     police_path = RAW / "facilities" / "police-stations.json"
-    police = arcgis_points(police_path, clip_geom)
+    police = arcgis_points(police_path, clip_geom, bbox_fallbacks)
     write_feature_collection(OUT / "police-stations.geojson", police)
     report["police_stations"] = {"features": len(police), "source": "Hong Kong Police Force CSDI FeatureServer"}
 
