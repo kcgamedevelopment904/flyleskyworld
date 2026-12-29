@@ -209,7 +209,7 @@ def arcgis_points(path: Path, clip_geom):
         if "x" not in geom or "y" not in geom:
             continue
         point = Point(float(geom["x"]), float(geom["y"]))
-        if clip_geom is None or point.within(clip_geom):
+        if point_in_scope(point, clip_geom, bbox_fallbacks):
             result.append({"type": "Feature", "geometry": mapping(point), "properties": feature.get("attributes") or {}})
     return result
 
@@ -219,6 +219,12 @@ def dms_to_decimal(value: str) -> float:
     if len(parts) != 3:
         raise ValueError("expected D-M-S coordinate")
     return int(parts[0]) + int(parts[1]) / 60 + float(parts[2]) / 3600
+
+
+def point_in_scope(point, clip_geom, bbox_fallbacks):
+    if clip_geom is not None:
+        return point.intersects(clip_geom)
+    return any(point.intersects(box(*bounds)) for bounds in (bbox_fallbacks or {}).values())
 
 
 def process_facilities(clip_geom, bbox_fallbacks):
@@ -240,7 +246,7 @@ def process_facilities(clip_geom, bbox_fallbacks):
             except (KeyError, ValueError):
                 continue
             point = Point(lon, lat)
-            if clip_geom is None or point.within(clip_geom):
+            if point_in_scope(point, clip_geom, bbox_fallbacks):
                 props = dict(row)
                 sports_features.append({"type": "Feature", "geometry": mapping(point), "properties": props})
     write_feature_collection(OUT / "sports-grounds.geojson", sports_features)
@@ -256,7 +262,7 @@ def process_facilities(clip_geom, bbox_fallbacks):
                 point = Point(float(row["longitude"]), float(row["latitude"]))
             except (KeyError, TypeError, ValueError):
                 continue
-            if clip_geom is None or point.within(clip_geom):
+            if point_in_scope(point, clip_geom, bbox_fallbacks):
                 carpark_features.append({"type": "Feature", "geometry": mapping(point), "properties": row})
     write_feature_collection(OUT / "carparks.geojson", carpark_features)
     report["carparks"] = {"features": len(carpark_features), "source": "Transport Department car park basic information"}
@@ -264,11 +270,6 @@ def process_facilities(clip_geom, bbox_fallbacks):
     meter_path = RAW / "td_metered_parking_spaces" / "metered-parking-spaces.csv"
     meter_features = []
     if meter_path.exists():
-        with meter_path.open(encoding="utf-8-sig", newline="") as handle:
-            rows = csv.reader(handle)
-            for _ in range(3):
-                next(rows, None)
-            headers = next(iter([[]])) if False else None
         with meter_path.open(encoding="utf-8-sig", newline="") as handle:
             rows = csv.reader(handle)
             next(rows, None)
@@ -284,7 +285,7 @@ def process_facilities(clip_geom, bbox_fallbacks):
                     point = Point(float(row["Longitude"]), float(row["Latitude"]))
                 except (KeyError, TypeError, ValueError):
                     continue
-                if clip_geom is None or point.within(clip_geom):
+                if point_in_scope(point, clip_geom, bbox_fallbacks):
                     meter_features.append({"type": "Feature", "geometry": mapping(point), "properties": row})
     write_feature_collection(OUT / "metered-parking.geojson", meter_features)
     report["metered_parking_spaces"] = {"features": len(meter_features), "source": "Transport Department metered parking spaces CSV"}
@@ -307,10 +308,10 @@ def process_facilities(clip_geom, bbox_fallbacks):
 
 
 def main():
+    global ROOT, RAW, OUT
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args()
-    global ROOT, RAW, OUT
     ROOT = args.root
     RAW = ROOT / "raw"
     OUT = ROOT / "cropped"
