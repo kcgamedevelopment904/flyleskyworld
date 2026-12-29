@@ -98,7 +98,7 @@ function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
 const sidewalkWidth=2.1;
 const buildings=[];
 for(const street of streets){
-  const sampleCount=Math.max(48,Math.ceil(street.curve.getLength()/2.5));
+  const sampleCount=Math.max(120,Math.ceil(street.curve.getLength()/.75));
   street.samples=[];
   for(let i=0;i<=sampleCount;i++){
     const p=street.curve.getPoint(i/sampleCount);
@@ -220,6 +220,7 @@ let renderedFrames=0;
 window.__FLYLE_TEST__={
   getState:()=>({renderedFrames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,canvasWidth:canvas.width,canvasHeight:canvas.height,sceneChildren:scene.children.length}),
   getCameraPosition:()=>camera.position.toArray(),
+  getCameraState:()=>({position:camera.position.toArray(),distance:camera.position.distanceTo(controls.target)}),
   roads:streets.map(s=>({name:s.name,width:s.width,samples:s.samples.map(p=>({x:p.x,z:p.z}))})),
   intersections:intersectionSpecs.map(node=>({...node})),
   buildings:buildings.map(b=>({kind:b.userData.kind,x:b.position.x,z:b.position.z,footprintRadius:b.userData.footprintRadius,roadClearance:b.userData.roadClearance,nearestRoad:b.userData.nearestRoad})),
