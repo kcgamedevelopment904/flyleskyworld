@@ -88,6 +88,7 @@ async function waitForScene(page,profile,errors,failedRequests){
       roads:window.__FLYLE_TEST__.roads,
       intersections:window.__FLYLE_TEST__.intersections,
       buildings:window.__FLYLE_TEST__.buildings,
+      shopRows:window.__FLYLE_TEST__.shopRows,
       placement:window.__FLYLE_TEST__.placement
     }
   }));
