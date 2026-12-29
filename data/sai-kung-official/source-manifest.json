@@ -147,6 +147,25 @@
       "datasetPage": "https://data.gov.hk/en-data/dataset/hk-td-tis_15-road-network-v2",
       "dataDictionary": "https://static.data.gov.hk/td/road-network-v2/dataspec/rdnet_dataspec.zip",
       "note": "Official traffic direction, junction turn restrictions and on-street parking data; file resources must be selected from the official data specification before importing."
+    },
+    {
+      "id": "had_district_boundary",
+      "publisher": "Home Affairs Department",
+      "format": [
+        "GeoJSON"
+      ],
+      "url": "https://www.had.gov.hk/psi/hong-kong-administrative-boundaries/hksar_18_district_boundary.json",
+      "lastVerifiedUpdate": "2026-12-09",
+      "note": "Official 18-district administrative boundary. Select 西貢區 polygon for full-district clipping; take 2026 statutory commencement notes into account."
+    },
+    {
+      "id": "td_traffic_aids_dataspec",
+      "publisher": "Transport Department",
+      "format": [
+        "ZIP"
+      ],
+      "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/dataspec/tadrawings_dataspec.zip",
+      "note": "Official data dictionary for road marking LINETYPE codes, railings and other traffic-aid features."
     }
   ],
   "integrity": {
