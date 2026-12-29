@@ -123,15 +123,16 @@ def placemark_geometry(pm, bounds=None):
 
 
 def html_description_properties(description: str) -> dict[str, str]:
-    cells = re.findall(r"<td[^>]*>(.*?)</td>", description or "", flags=re.I | re.S)
-    values = [
-        html.unescape(re.sub(r"<[^>]+>", "", cell)).strip()
-        for cell in cells
-    ]
     props = {}
-    for i in range(0, len(values) - 1, 2):
-        key, value = values[i], values[i + 1]
-        if key and key not in {"", "Attributes"}:
+    # KML descriptions have an empty title row with only one TD. Parse each
+    # table row independently so this empty cell cannot shift every key/value.
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", description or "", flags=re.I | re.S):
+        cells = re.findall(r"<td[^>]*>(.*?)</td>", row, flags=re.I | re.S)
+        if len(cells) < 2:
+            continue
+        key = html.unescape(re.sub(r"<[^>]+>", "", cells[0])).strip()
+        value = html.unescape(re.sub(r"<[^>]+>", "", cells[1])).strip()
+        if key and key not in {"Attributes"}:
             props[key] = value
     return props
 
@@ -294,7 +295,7 @@ def process_facilities(clip_geom, bbox_fallbacks):
                 if len(values) < len(headers):
                     continue
                 row = dict(zip(headers, values))
-                if row.get("District_tc") != "西貢區":
+                if row.get("Region_tc") != "新界" or row.get("District_tc") != "西貢":
                     continue
                 try:
                     point = Point(float(row["Longitude"]), float(row["Latitude"]))
