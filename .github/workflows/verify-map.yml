@@ -22,7 +22,10 @@ jobs:
         run: |
           node --experimental-default-type=module --check hk-map-3d.js
           node --experimental-default-type=module --check src/east-kowloon-plan.js
+          node --experimental-default-type=module --check src/east-kowloon-fbx.js
       - name: Run existing game smoke checks
         run: node tests/smoke.mjs
       - name: Run East Kowloon region and landmark tests
         run: node --experimental-default-type=module tests/east-kowloon-plan.mjs
+      - name: Run East Kowloon FBX integration checks
+        run: node tests/east-kowloon-fbx-smoke.mjs

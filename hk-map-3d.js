@@ -8,6 +8,7 @@ import { eastKowloonBuildingBudget, prioritizeEastKowloonBuildings } from './src
 import { generateProceduralBuildings, prioritizeSaiKungBuildings } from './src/city-generation.js';
 import { projectBuildingFootprint } from './src/building-footprints.js';
 import { buildSaiKungSidewalks, saiKungLandmarksForChunk, buildSaiKungWindowPlacements } from './src/saikung-streetscape.js';
+import { createEastKowloonFbxRegion } from './src/east-kowloon-fbx.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -593,6 +594,21 @@ ocean.rotation.x = -Math.PI / 2;
 ocean.position.y = -3.4;
 ocean.receiveShadow = false;
 scene.add(ocean);
+
+// East Kowloon is loaded only when the player approaches the region. The supplied
+// FBX replaces overlapping streamed visuals, while existing OSM colliders remain.
+const eastKowloonFbxRegion = createEastKowloonFbxRegion({
+  scene,
+  toWorld: (lat, lon) => proj.toWorld(lat, lon),
+  terrainHeight,
+  getTerrainMesh: () => terrainMesh,
+  getOcean: () => ocean,
+  isTouch: G.touch,
+  onStatus: (status) => {
+    if (status.state === 'loaded') toast('<b>東九龍 3D 城市場景已載入</b><br>啟德、九龍灣及觀塘區域模型已接通。', 'good');
+    if (status.state === 'failed') toast('⚠️ 東九龍 FBX 載入失敗，已保留原有地圖。', 'warn');
+  }
+});
 
 // ---------------------------------------------------------------------------
 // 雨與閃電
@@ -1493,6 +1509,10 @@ function ensureChunk(cx, cz) {
 function updateChunks(dt, force = false) {
   if (!playerCar) return;
   const focus = G.onFoot && typeof walker !== 'undefined' && walker ? walker.position : playerCar.pos;
+  eastKowloonFbxRegion.update(focus);
+  for (const ch of chunks.values()) {
+    ch.group.visible = !eastKowloonFbxRegion.shouldReplaceChunk(ch.cx, ch.cz);
+  }
   const pcx = Math.floor(focus.x / CHUNK), pcz = Math.floor(focus.z / CHUNK);
   osmRetryTimer -= dt;
   if (osmRetryTimer <= 0) {
@@ -2848,6 +2868,7 @@ function buildTerrain(cx = 0, cz = 0) {
   terrainMesh.receiveShadow = true;
   terrainMesh.castShadow = false;
   scene.add(terrainMesh);
+  if (eastKowloonFbxRegion.isActive) terrainMesh.visible = false;
   terrainCenter = { x: cx, z: cz };
   ocean.position.x = cx; ocean.position.z = cz;
 }
@@ -4502,6 +4523,7 @@ window.FLYLE_DEBUG = {
   get towState() { return towState; }, updateTowTruck,
   get camera() { return camera; }, get scene() { return scene; }, get renderer() { return renderer; },
   get chunks() { return chunks; }, get driveway() { return drivewaySamples; },
+  get eastKowloonFbx() { return eastKowloonFbxRegion.status; },
   get terrain() { return terrainMesh; }, togglePhone, openCamera, closeCamera, setWeather,
   openWorldMap, closeWorldMap, startFlight, landAtAirport, resetToVilla, callTowTruck,
   get audio() { return audio; },
