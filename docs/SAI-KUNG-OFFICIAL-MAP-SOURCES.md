@@ -60,7 +60,8 @@
 
 - 運輸署停車場位置資料：https://resource.data.one.gov.hk/td/carpark/basic_info_all.json
 - 政府停車場名單：https://www.gpa.gov.hk/doc/psi/ds/psi-t-cp_ENG.json
-- 另外要匯入運輸署咪錶泊車位資料，避免只顯示大型停車場而漏掉街旁泊車位。
+- 運輸署全港咪錶泊車位 CSV：https://resource.data.one.gov.hk/td/psiparkingspaces/spaceinfo/parkingspaces.csv（截至 2026-12-29 有更新，更新頻率由每分鐘至每日）。匯入前核對字段；若只是道路／地點彙總而非每個泊位的座標，就不可偽造逐格位置。
+- 運輸署道路網絡第二代資料集：https://data.gov.hk/en-data/dataset/hk-td-tis_15-road-network-v2，包含交通方向、路口轉向限制及路旁泊車等資料；須依官方檔案清單選出西貢相關圖層。
 - 停車場點位與 iB1000 場地／建築輪廓對齊；資料沒有多邊形時不可假裝已知停車場範圍。
 
 ## 3D 呈現及驗收
@@ -75,7 +76,7 @@
 
 ## 目前狀態
 
-2026-12-29 首次自動下載：CSDI iB1000 圖幅索引已成功回傳與西貢範圍相交的圖幅清單；下載第一張 GML 時，GitHub Runner 對 `open.hkmapservice.gov.hk` 的 TLS 憑證驗證失敗。已加入官方 HTTPS 主機別名安全重試（不關閉憑證檢查）、端點診斷及失敗報告保存。尚未取得及解壓任何 iB1000 GML，因此幾何匯入仍未開始。
+2026-12-29 首次自動下載：CSDI iB1000 圖幅索引已成功回傳與西貢範圍相交的圖幅清單；下載第一張 GML 時，GitHub Runner 對 `open.hkmapservice.gov.hk` 及 `www.hkmapservice.gov.hk` 的 TLS 憑證驗證均失敗。已加入官方 HTTPS 主機別名安全重試（不關閉憑證檢查）、端點診斷及失敗報告保存。後續下載器會繼續抓取其他獨立政府圖層，即使 iB1000 幾何暫時受阻，也保留其餘資料和錯誤報告。尚未取得及解壓任何 iB1000 GML，因此地形／道路面幾何匯入仍未開始。
 
 這是已核實來源的匯入規格，不代表已完成下載或已進入正式版。官方 GML/KMZ 原始檔仍須由網路可用的建置環境下載、裁剪、轉換及逐層驗證；完成驗證前不會宣稱資料已匯入或把未測試的地圖推到正式版。
 
