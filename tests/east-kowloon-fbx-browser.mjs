@@ -55,19 +55,17 @@ const terrain=new THREE.Mesh(new THREE.BoxGeometry(200,1,200),new THREE.MeshStan
 const ocean=new THREE.Mesh(new THREE.BoxGeometry(200,1,200),new THREE.MeshStandardMaterial({color:'#397d91'}));
 scene.add(terrain,ocean);
 const anchor={lat:22.3074,lon:114.2128};
+const gameOrigin={lat:22.3814,lon:114.2705};
 const projection={
   toWorld(lat,lon){
-    const mLon=111320*Math.cos(anchor.lat*Math.PI/180);
-    return {x:(lon-anchor.lon)*mLon,z:-(lat-anchor.lat)*111320};
+    const mLon=111320*Math.cos(gameOrigin.lat*Math.PI/180);
+    return {x:(lon-gameOrigin.lon)*mLon,z:-(lat-gameOrigin.lat)*111320};
   }
 };
 const anchorWorld=projection.toWorld(anchor.lat,anchor.lon);
 const region=createEastKowloonFbxRegion({
   scene,
-  toWorld:(lat,lon)=>({
-    x:(lon-22.3074*0+114.2128)*111320*Math.cos(22.3074*Math.PI/180),
-    z:-(lat-22.3074)*111320
-  }),
+  toWorld:(lat,lon)=>projection.toWorld(lat,lon),
   terrainHeight:()=>5.5,
   getTerrainMesh:()=>terrain,
   getOcean:()=>ocean,
