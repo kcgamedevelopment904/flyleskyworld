@@ -124,6 +124,29 @@
         "JSON"
       ],
       "url": "https://www.gpa.gov.hk/doc/psi/ds/psi-t-cp_ENG.json"
+    },
+    {
+      "id": "td_metered_parking_spaces",
+      "publisher": "Transport Department",
+      "format": [
+        "CSV"
+      ],
+      "url": "https://resource.data.one.gov.hk/td/psiparkingspaces/spaceinfo/parkingspaces.csv",
+      "update": "every minute to daily",
+      "lastVerifiedUpdate": "2026-12-29",
+      "note": "All metered parking spaces by districts; spatial coordinates/field availability must be inspected before placing individual in-game parking bays."
+    },
+    {
+      "id": "td_road_network_v2",
+      "publisher": "Transport Department",
+      "format": [
+        "FGDB",
+        "KML",
+        "GML"
+      ],
+      "datasetPage": "https://data.gov.hk/en-data/dataset/hk-td-tis_15-road-network-v2",
+      "dataDictionary": "https://static.data.gov.hk/td/road-network-v2/dataspec/rdnet_dataspec.zip",
+      "note": "Official traffic direction, junction turn restrictions and on-street parking data; file resources must be selected from the official data specification before importing."
     }
   ],
   "integrity": {
