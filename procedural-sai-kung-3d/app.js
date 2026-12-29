@@ -128,6 +128,8 @@ function isBuildingPositionSafe(x,z,w,d){
   const radius=Math.hypot(w+1,d+1.5)/2;
   if(x-radius < -218 || x+radius > 218 || z-radius < -178 || z+radius > 178)return false;
   if(nearestRoadClearance(x,z,radius).clearance < 3.2)return false;
+  const villaReserveRadius=Math.hypot(18,14.5)/2;
+  if(Math.hypot(x+150,z-112) < radius+villaReserveRadius+3)return false;
   for(const other of buildings){
     const separation=Math.hypot(x-other.position.x,z-other.position.z);
     if(separation < radius+other.userData.footprintRadius+3)return false;
