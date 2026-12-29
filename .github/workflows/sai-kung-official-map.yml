@@ -8,8 +8,10 @@ on:
       - "data/sai-kung-official/**"
       - "scripts/download-sai-kung-official-map.py"
       - "scripts/build-sai-kung-official-map.py"
+      - "scripts/build-sai-kung-ib1000.py"
       - "tests/test_sai_kung_official_map_download.py"
       - "tests/test_sai_kung_official_map_build.py"
+      - "tests/test_sai_kung_ib1000_build.py"
       - ".github/workflows/sai-kung-official-map.yml"
   workflow_dispatch:
 
@@ -81,12 +83,26 @@ jobs:
           python -m pip install --disable-pip-version-check shapely
           python -m unittest discover -s tests -p "test_sai_kung_official_map_build.py"
           python scripts/build-sai-kung-official-map.py
+      - name: Build priority iB1000 vector layers
+        if: always()
+        run: |
+          python -m pip install --disable-pip-version-check geopandas pyogrio shapely pyproj
+          python -m unittest discover -s tests -p "test_sai_kung_ib1000_build.py"
+          python scripts/build-sai-kung-ib1000.py --source-dir build/sai-kung-official/raw/ib1000 --manifest data/sai-kung-official/source-manifest.json --output build/sai-kung-official/ib1000-cropped
       - name: Upload clipped GIS layers and data audit
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: sai-kung-official-map-cropped
           path: build/sai-kung-official/cropped/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload priority iB1000 vector layers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sai-kung-ib1000-priority
+          path: build/sai-kung-official/ib1000-cropped/
           if-no-files-found: ignore
           retention-days: 7
       - name: Upload raw map sources and download report
