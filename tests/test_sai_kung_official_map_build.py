@@ -34,11 +34,15 @@ class SaiKungMapBuilderTests(unittest.TestCase):
         self.assertFalse(MODULE.point_in_scope(Point(114.1, 22.38), district, None))
 
     def test_official_road_marking_semantics(self):
-        self.assertEqual(MODULE.road_marking_style("RM1001")["semantic_type"], "double_white_line")
+        self.assertEqual(MODULE.road_marking_style("RM1001")["semantic_type"], "double_white_line_continuous_continuous")
+        self.assertEqual(MODULE.road_marking_style("RM1002")["render_style"], "parallel_pair_solid_broken")
+        self.assertEqual(MODULE.road_marking_style("RM1003")["semantic_type"], "double_white_line_broken_continuous")
+        self.assertEqual(MODULE.road_marking_style("RM1003")["render_style"], "parallel_pair_broken_solid")
+        self.assertEqual(MODULE.road_marking_style("RM1004")["semantic_type"], "double_white_line_continuous_continuous")
         self.assertEqual(MODULE.road_marking_style("RM1040")["semantic_type"], "double_yellow_line")
-        self.assertEqual(MODULE.road_marking_style("RM1003")["render_style"], "broken_solid_transition")
         self.assertEqual(MODULE.road_marking_style("RM1104")["semantic_type"], "centre_line")
         self.assertEqual(MODULE.road_marking_style("RM1109")["semantic_type"], "carriageway_edge_line")
+        self.assertEqual(MODULE.road_marking_style("RM1041")["semantic_type"], "single_yellow_line_part_time_no_stopping")
 
     def test_unknown_road_marking_code_is_not_guessed(self):
         style = MODULE.road_marking_style("RM9999")
