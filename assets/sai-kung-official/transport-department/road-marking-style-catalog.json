@@ -1,0 +1,66 @@
+{
+  "RM1001": {
+    "semantic_type": "double_white_line_continuous_continuous",
+    "label_zh": "雙白線（雙實線）",
+    "render_style": "parallel_pair",
+    "display_color": "#F5F5F0",
+    "source": "Transport Department TPDM Volume 3 (November 2025), Table 5.3.2.1: RM1001 is a double centre/lane line, continuous.",
+    "source_url": "https://www.td.gov.hk/filemanager/en/content_5055/V3_11_2025.pdf"
+  },
+  "RM1002": {
+    "semantic_type": "double_white_line_continuous_broken",
+    "label_zh": "雙白線（實線／虛線組合）",
+    "render_style": "parallel_pair_solid_broken",
+    "display_color": "#F5F5F0",
+    "source": "Transport Department TPDM Volume 3 (November 2025), Table 5.3.2.1: RM1002 is a double centre/lane line, continuous/broken.",
+    "source_url": "https://www.td.gov.hk/filemanager/en/content_5055/V3_11_2025.pdf"
+  },
+  "RM1003": {
+    "semantic_type": "double_white_line_broken_continuous",
+    "label_zh": "雙白線（虛線／實線組合）",
+    "render_style": "parallel_pair_broken_solid",
+    "display_color": "#F5F5F0",
+    "source": "Transport Department TPDM Volume 3 (November 2025), Table 5.3.2.1: RM1003 is a double centre/lane line, broken/continuous.",
+    "source_url": "https://www.td.gov.hk/filemanager/en/content_5055/V3_11_2025.pdf"
+  },
+  "RM1004": {
+    "semantic_type": "double_white_line_continuous_continuous",
+    "label_zh": "雙白線（雙實線）",
+    "render_style": "parallel_pair",
+    "display_color": "#F5F5F0",
+    "source": "Transport Department TPDM Volume 3 (November 2025), Table 5.3.2.1: RM1004 is a continuous double centre line.",
+    "source_url": "https://www.td.gov.hk/filemanager/en/content_5055/V3_11_2025.pdf"
+  },
+  "RM1040": {
+    "semantic_type": "double_yellow_line",
+    "label_zh": "雙黃線",
+    "render_style": "parallel_pair",
+    "display_color": "#FFD52A",
+    "source": "Transport Department Transport Planning & Design Manual, Volume 3, identifies RM1040 as Double Yellow Lines.",
+    "source_url": "https://www.td.gov.hk/filemanager/en/content_5055/V3_11_2025.pdf"
+  },
+  "RM1041": {
+    "semantic_type": "single_yellow_line_part_time_no_stopping",
+    "label_zh": "單黃線（限時禁止停車）",
+    "render_style": "single_solid",
+    "display_color": "#FFD52A",
+    "source": "Government traffic-engineering drawing identifies RM1041 as Single Yellow Line.",
+    "source_url": "https://www.tpb.gov.hk/en/uploads/MPC/general/9-19_MainPaper.pdf"
+  },
+  "RM1104": {
+    "semantic_type": "centre_line",
+    "label_zh": "道路中心線",
+    "render_style": "source_center_line",
+    "display_color": "#F5F5F0",
+    "source": "Government traffic-impact report identifies RM1104 as a centre-line road marking.",
+    "source_url": "https://www.tpb.gov.hk/uploads/page/meetings/RNTPC/A_ST_1030/A_ST_1030_Appendix.pdf"
+  },
+  "RM1109": {
+    "semantic_type": "carriageway_edge_line",
+    "label_zh": "行車道邊線",
+    "render_style": "single_solid",
+    "display_color": "#F5F5F0",
+    "source": "Transport Department Transport Planning & Design Manual, Volume 3, refers to road marking 1109 as a continuous edge line.",
+    "source_url": "https://www.td.gov.hk/filemanager/en/content_5055/V3_11_2025.pdf"
+  }
+}\n
