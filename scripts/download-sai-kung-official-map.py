@@ -157,7 +157,8 @@ def extension_for_url(url: str, fallback: str = ".bin") -> str:
 
 def download_ib1000(manifest: dict[str, Any], bbox: dict[str, float], root: Path, report: dict[str, Any]) -> None:
     source = next(s for s in manifest["sources"] if s["id"] == "landsd_ib1000")
-    index_url = arcgis_envelope_query_url(source["service"], bbox)
+    download_bbox = manifest.get("districtBboxWgs84", bbox)
+    index_url = arcgis_envelope_query_url(source["service"], download_bbox)
     index_path = root / "raw" / "ib1000" / "sheet-index.json"
     payload, meta = download_json(index_url, index_path)
     features = payload.get("features") or []
