@@ -17,7 +17,8 @@ function heightAt(x,z){const hill=19*Math.exp(-((x+95)**2/10500+(z+10)**2/15000)
 const terrainColors=[];for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i),h=heightAt(x,z)-1;pos.setY(i,h);const n=(Math.sin(x*.13+z*.07)*Math.cos(z*.11)+1)*.5;const c=new THREE.Color(h>18?'#69776a':h>9?'#778b70':'#8b9a7c');c.lerp(new THREE.Color('#a3a58a'),n*.22);terrainColors.push(c.r,c.g,c.b)}terrainGeo.setAttribute('color',new THREE.Float32BufferAttribute(terrainColors,3));terrainGeo.computeVertexNormals();const terrain=new THREE.Mesh(terrainGeo,new THREE.MeshStandardMaterial({color:'#ffffff',roughness:1,vertexColors:true}));terrain.receiveShadow=true;scene.add(terrain);
 const sea=new THREE.Mesh(new THREE.PlaneGeometry(520,260),new THREE.MeshStandardMaterial({color:'#397d91',roughness:.24,metalness:.12,transparent:true,opacity:.94}));sea.rotation.x=-Math.PI/2;sea.position.set(0,-1.5,-225);scene.add(sea);
 // road ribbon follows the shallow valley; coordinates are local prototype metres.
-function ribbon(points,width,y,material){const curve=new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(x,heightAt(x,z)+y,z)));const verts=[],idx=[];for(let i=0;i<=100;i++){const p=curve.getPoint(i/100),t=curve.getTangent(i/100),side=new THREE.Vector3(-t.z,0,t.x).normalize();verts.push(p.x+side.x*width/2,p.y,p.z+side.z*width/2,p.x-side.x*width/2,p.y,p.z-side.z*width/2);if(i<100){let a=i*2;idx.push(a,a+1,a+2,a+1,a+3,a+2)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();const m=new THREE.Mesh(g,material);m.receiveShadow=true;scene.add(m);return curve}
+const ribbonMeshes=[];
+function ribbon(points,width,y,material){const curve=new THREE.CatmullRomCurve3(points.map(([x,z])=>new THREE.Vector3(x,heightAt(x,z)+y,z)));const verts=[],idx=[];for(let i=0;i<=100;i++){const p=curve.getPoint(i/100),t=curve.getTangent(i/100),side=new THREE.Vector3(-t.z,0,t.x).normalize();verts.push(p.x+side.x*width/2,p.y,p.z+side.z*width/2,p.x-side.x*width/2,p.y,p.z-side.z*width/2);if(i<100){let a=i*2;idx.push(a,a+2,a+1,a+1,a+2,a+3)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();const m=new THREE.Mesh(g,material);m.receiveShadow=true;scene.add(m);ribbonMeshes.push(m);return curve}
 // Sai Kung street network. Local prototype coordinates are visually digitised from the
 // Transport Department's Sai Kung street map (NTE2019032, 2020-01-17), not survey-grade GIS.
 // Intersections deliberately reuse identical control points so road centre lines meet.
@@ -74,7 +75,7 @@ for(const node of intersectionSpecs){
     const a=i/segments*Math.PI*2,x=node.x+Math.cos(a)*radius,z=node.z+Math.sin(a)*radius;
     vertices.push(x,heightAt(x,z)+.43,z);
   }
-  for(let i=0;i<segments;i++)indices.push(0,1+i,1+((i+1)%segments));
+  for(let i=0;i<segments;i++)indices.push(0,1+((i+1)%segments),1+i);
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geometry.setIndex(indices);geometry.computeVertexNormals();
@@ -218,7 +219,14 @@ const marker=(x,z,color,label)=>{const y=heightAt(x,z);const pin=new THREE.Mesh(
 marker(-150,112,'#d9ad62','villa');marker(175,-90,'#70c9dc','town');
 let renderedFrames=0;
 window.__FLYLE_TEST__={
-  getState:()=>({renderedFrames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,canvasWidth:canvas.width,canvasHeight:canvas.height,sceneChildren:scene.children.length}),
+  getState:()=>({
+    renderedFrames,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,
+    canvasWidth:canvas.width,canvasHeight:canvas.height,sceneChildren:scene.children.length,
+    ribbonSurfaces:ribbonMeshes.length,
+    ribbonUpwardRatio:(()=>{let good=0,total=0;for(const mesh of ribbonMeshes){const n=mesh.geometry.attributes.normal;for(let i=0;i<n.count;i++){if(n.getY(i)>.25)good++;total++;}}return total?good/total:0;})(),
+    junctionPads:intersectionMeshes.length,
+    junctionUpwardRatio:(()=>{let good=0,total=0;for(const mesh of intersectionMeshes){const n=mesh.geometry.attributes.normal;for(let i=0;i<n.count;i++){if(n.getY(i)>.25)good++;total++;}}return total?good/total:0;})()
+  }),
   getCameraPosition:()=>camera.position.toArray(),
   getCameraState:()=>({position:camera.position.toArray(),distance:camera.position.distanceTo(controls.target)}),
   roads:streets.map(s=>({name:s.name,width:s.width,samples:s.samples.map(p=>({x:p.x,z:p.z}))})),
