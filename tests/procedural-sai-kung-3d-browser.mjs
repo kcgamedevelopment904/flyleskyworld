@@ -52,7 +52,7 @@ function validateGeometry(data,profile){
     }
   }
   assert.ok(data.placement.lowRise.placed>=18,profile+': too few low-rise buildings were safely placed');
-  assert.ok(data.placement.midRise.placed>=12,profile+': too few mid-rise buildings were safely placed');
+  assert.ok(data.placement.midRise.placed>=12,profile+': too few mid-rise buildings were safely placed ('+data.placement.midRise.placed+' placed after '+data.placement.midRise.attempts+' attempts)');
   assert.ok(data.buildings.length>=31,profile+': building placement unexpectedly sparse');
   for(const b of data.buildings){
     assert.ok(b.roadClearance>=3.15,profile+': '+b.kind+' violates road/footpath clearance near '+b.nearestRoad+' ('+b.roadClearance.toFixed(2)+'m)');
@@ -89,6 +89,8 @@ async function waitForScene(page,profile,errors,failedRequests){
   assert.ok(state.diagnostics.triangles>1000,profile+': scene is not drawing meaningful 3D geometry');
   assert.ok(state.diagnostics.canvasWidth>0&&state.diagnostics.canvasHeight>0,profile+': drawing buffer has no size');
   assert.match(state.status,/自製 3D 場景已建立/,profile+': scene did not report ready');
+  const diagnosticName=profile.startsWith('Desktop')?'desktop-chromium-diagnostic.png':'ipad-webkit-diagnostic.png';
+  await page.screenshot({path:path.join(screenshots,diagnosticName),fullPage:true});
   validateGeometry(state.geometry,profile);
   assert.deepEqual(errors,[],profile+': browser page errors');
   assert.deepEqual(failedRequests,[],profile+': failed network requests');
