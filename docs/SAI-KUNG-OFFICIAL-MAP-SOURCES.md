@@ -6,7 +6,7 @@
 
 ## 地圖範圍
 
-第一批詳細區域沿用目前遊戲範圍：WGS84 bbox `west=114.255, south=22.368, east=114.290, north=22.395`，覆蓋別墅至西貢市中心。之後如要涵蓋整個西貢區，須另加將軍澳等區域並以 800 米分塊串流，不能把整個西貢區壓進同一個高密度場景。
+地圖資料以民政事務總署 2026 年公布的西貢區行政界線 Polygon 裁剪，官方 polygon bounds 為 WGS84 `west=114.2211204527, south=22.1484582588, east=114.5024689878, north=22.4662263001`。別墅至西貢市中心仍是第一個高精度遊戲測試核心區（`west=114.255, south=22.368, east=114.290, north=22.395`）；將軍澳及西貢其他地區則以 800 米分塊串流，不可把全區壓成一個高密度遊戲場景。
 
 ## 官方資料來源
 
@@ -47,6 +47,7 @@
 
 ### 4. 警署
 
+- 官方西貢區界線（民政事務總署，2026-12-09 更新）：https://www.had.gov.hk/psi/hong-kong-administrative-boundaries/hksar_18_district_boundary.json。以 `地區=西貢區` Polygon 作完整裁剪邊界。
 - 香港警務處官方警署位置 API：`https://portal.csdi.gov.hk/server/rest/services/common/police_rcd_1639562064290_95464/FeatureServer/0`
 - 西貢警署官方地址：西貢普通道 1 號（Po Tung Road）；官方資料亦確認其位置鄰近西貢鄧肇堅運動場。
 - 警署位置點與 iB1000 建築物輪廓須配對，避免只在地圖上放一個錯位圖示。
