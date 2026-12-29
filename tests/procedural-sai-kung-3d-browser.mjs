@@ -57,10 +57,48 @@ function validateGeometry(data,profile){
   for(const b of data.buildings){
     assert.ok(b.roadClearance>=3.15,profile+': '+b.kind+' violates road/footpath clearance near '+b.nearestRoad+' ('+b.roadClearance.toFixed(2)+'m)');
   }
+  assert.equal(data.shopFrontages.length,6,profile+': all six designed commercial frontages must exist');
+  assert.ok(data.shopUnitCount>=24,profile+': connected street rows must contain at least 24 shop units');
+  assert.equal(data.buildings.filter(b=>b.kind==='shop-unit').length,data.shopUnitCount,profile+': shop unit diagnostics mismatch');
+  for(const row of data.shopFrontages){
+    assert.equal(row.units.length,4,profile+': '+row.id+' should contain four attached shop units');
+    for(const unit of row.units){
+      const shop=data.buildings.find(b=>b.frontageId===row.id&&b.frontageIndex===unit.index);
+      assert.ok(shop,profile+': shop unit '+row.id+'/'+unit.index+' missing from scene');
+      assert.equal(shop.shopfrontGlazing,1,profile+': shopfront glazing missing');
+      assert.equal(shop.shopSign,1,profile+': individual shop sign missing');
+      assert.equal(shop.shopDoor,1,profile+': individual shop entrance missing');
+    }
+    for(let i=1;i<row.units.length;i++){
+      const previous=row.units[i-1],current=row.units[i];
+      const dx=current.x-previous.x,dz=current.z-previous.z;
+      const along=dx*Math.cos(previous.yaw)-dz*Math.sin(previous.yaw);
+      const across=dx*Math.sin(previous.yaw)+dz*Math.cos(previous.yaw);
+      assert.ok(Math.abs(along-previous.width)<.85,profile+': shop units have a frontage gap or overlap in '+row.id);
+      assert.ok(Math.abs(across)<1.0,profile+': shop units do not follow a continuous street line in '+row.id);
+    }
+  }
   for(let i=0;i<data.buildings.length;i++)for(let j=i+1;j<data.buildings.length;j++){
     const a=data.buildings[i],b=data.buildings[j];
-    const gap=Math.hypot(a.x-b.x,a.z-b.z)-a.footprintRadius-b.footprintRadius;
-    assert.ok(gap>=2.9,profile+': building footprints overlap or lack spacing ('+gap.toFixed(2)+'m)');
+    if(a.frontageId&&a.frontageId===b.frontageId&&Math.abs(a.frontageIndex-b.frontageIndex)===1)continue;
+    const close=(left,right,gap=2.0)=>{
+      const axes=[
+        [Math.cos(left.yaw),-Math.sin(left.yaw)],
+        [Math.sin(left.yaw),Math.cos(left.yaw)],
+        [Math.cos(right.yaw),-Math.sin(right.yaw)],
+        [Math.sin(right.yaw),Math.cos(right.yaw)]
+      ];
+      const dx=right.x-left.x,dz=right.z-left.z;
+      for(const [ax,az] of axes){
+        const distance=Math.abs(dx*ax+dz*az);
+        const radius=(rect,halfW,halfD)=>
+          (halfW+gap/2)*Math.abs(Math.cos(rect.yaw)*ax-Math.sin(rect.yaw)*az)
+          +(halfD+gap/2)*Math.abs(Math.sin(rect.yaw)*ax+Math.cos(rect.yaw)*az);
+        if(distance>=radius(left,left.footprintWidth/2,left.footprintDepth/2)+radius(right,right.footprintWidth/2,right.footprintDepth/2))return false;
+      }
+      return true;
+    };
+    assert.ok(!close(a,b),profile+': unrelated building footprints overlap or lack clearance');
   }
 }
 
