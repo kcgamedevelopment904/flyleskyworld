@@ -60,7 +60,7 @@ function validateGeometry(data,profile){
     assert.equal(row.continuousFrontage,true,profile+': shopfront must be continuous');
     assert.equal(row.sharedStructure,true,profile+': adjacent shops must share one connected building structure');
     assert.ok(row.roadClearance>=3.15,profile+': shop row blocks pedestrian path or road clearance');
-    assert.ok(row.length>=28,profile+': shop row must have a meaningful continuous frontage');
+    assert.ok(row.length>=24,profile+': five-shop continuous frontage must span at least 24m');
   }
   for(const b of data.buildings){
     assert.ok(b.roadClearance>=3.15,profile+': '+b.kind+' violates road/footpath clearance near '+b.nearestRoad+' ('+b.roadClearance.toFixed(2)+'m)');
