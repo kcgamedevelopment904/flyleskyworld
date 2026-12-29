@@ -1,7 +1,7 @@
 {
   "project": "FLYLE",
   "layerPack": "sai-kung-official-map",
-  "status": "official_transport_facility_layers_downloaded_and_clipped__ib1000_vector_base_pending",
+  "status": "official_transport_facility_layers_and_ib1000_priority_vectors_downloaded_clipped_and_ci_verified",
   "coordinateReferenceSystem": {
     "source": "EPSG:2326",
     "game": "WGS84 local tangent plane around villa",
@@ -166,6 +166,18 @@
       ],
       "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/dataspec/tadrawings_dataspec.zip",
       "note": "Official data dictionary for road marking LINETYPE codes, railings and other traffic-aid features."
+    },
+    {
+      "id": "landsd_dtm_5m",
+      "publisher": "Lands Department",
+      "format": [
+        "ASC",
+        "ZIP"
+      ],
+      "url": "https://www.landsd.gov.hk/landsd_psi_data/SMO/data/Whole_HK_DTM_5m.zip",
+      "update": "as and when necessary",
+      "lastVerifiedUpdate": "2024-07-07",
+      "note": "Official 5 m grid DTM, EPSG:2326/HKPD, stated accuracy ±5 m at 90% confidence. 2014/2015 aerial-photo source. Not downloaded into the current package yet; direct download requires a separate retrieval pass."
     }
   ],
   "integrity": {
@@ -174,12 +186,31 @@
     "geometriesValidated": true,
     "integratedIntoProduction": false,
     "baseMap": {
-      "ib1000Downloaded": false,
+      "ib1000Downloaded": true,
       "ib1000SheetIndexDownloaded": true,
-      "reason": "HK Map Service direct-download hosts currently fail TLS certificate validation in the hosted GitHub runner. No insecure TLS bypass was used."
+      "ib1000SheetsDownloaded": 33,
+      "ib1000VectorLayers": 20,
+      "ib1000Features": 76614,
+      "ib1000Coverage": "Priority corridor only: 114.255–114.290 E, 22.368–22.395 N",
+      "ib1000FullSaiKungDistrictCoverage": false,
+      "note": "Official iB1000 GML sheets downloaded, extracted, spatially clipped and exported to EPSG:2326 GeoPackage and WGS84 GeoJSON. Elevation contours and spot heights are vectors, not a raster DEM."
+    },
+    "latestGitHubBuild": {
+      "status": "success",
+      "workflowRunId": 52542198513,
+      "workflowRunUrl": "https://github.com/kcgamedevelopment904/flyleskyworld/actions/runs/52542198513",
+      "branch": "feat/sai-kung-official-map-foundation",
+      "commit": "2c15cdb69298daf25c559a3fa372811eb2cb2d6f",
+      "ib1000Artifact": "sai-kung-ib1000-priority",
+      "ib1000ArtifactBytes": 30870821
+    },
+    "official5mDtm": {
+      "downloaded": false,
+      "sourceId": "landsd_dtm_5m",
+      "reason": "Not yet incorporated; the 5 m DTM is a separate large ASC/ZIP source and must be cropped and checked against iB1000 elevations before terrain use."
     },
     "verifiedAt": "2026-12-29",
-    "sourceDataPackage": "GitHub Actions artifact from successful GIS build; separate downloadable package is provided in this conversation."
+    "sourceDataPackage": "Conversation data package and successful GitHub Actions artifacts; see package README and workflow run."
   },
   "protectedSystems": [
     "save_system",
