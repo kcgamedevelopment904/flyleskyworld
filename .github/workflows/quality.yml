@@ -16,7 +16,7 @@ jobs:
           node-version: 22
       - name: Check JavaScript module syntax
         run: |
-          for file in hk-map-3d.js world-map-data.js src/p1.js src/p2.js src/p4.js src/hkgtat0-streamer.js src/workers/hkgtat0-chunk.worker.js official-sai-kung-test/app.js; do
+          for file in hk-map-3d.js world-map-data.js src/p1.js src/p2.js src/p4.js src/hkgtat0-streamer.js src/workers/hkgtat0-chunk.worker.js official-sai-kung-test/app.js procedural-sai-kung-3d/app.js; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
@@ -47,11 +47,21 @@ jobs:
           npx playwright install --with-deps chromium webkit
       - name: Run desktop Chromium and tablet WebKit touch tests
         run: node tests/official-sai-kung-browser.mjs
+      - name: Run procedural Sai Kung Three.js desktop and iPad browser tests
+        run: node tests/procedural-sai-kung-3d-browser.mjs
       - name: Upload desktop and tablet screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: official-sai-kung-browser-test
           path: .artifacts/official-sai-kung-test/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload procedural Sai Kung Three.js screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: procedural-sai-kung-3d-browser-test
+          path: .artifacts/procedural-sai-kung-3d/
           if-no-files-found: ignore
           retention-days: 7
