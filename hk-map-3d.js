@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { createAudioSystem } from './src/audio-system.js';
 import { eastKowloonBuildingBudget, prioritizeEastKowloonBuildings } from './src/east-kowloon-plan.js';
 import { generateProceduralBuildings, prioritizeSaiKungBuildings } from './src/city-generation.js';
-import { projectBuildingFootprint } from './src/building-footprints.js';
+import { projectBuildingFootprint, polygonSelfIntersects } from './src/building-footprints.js';
 import { buildSaiKungSidewalks, saiKungLandmarksForChunk, buildSaiKungWindowPlacements } from './src/saikung-streetscape.js';
 import { createEastKowloonFbxRegion } from './src/east-kowloon-fbx.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -24,6 +24,8 @@ VILLA.name = '香港西貢海灣別墅';
 for (const _a of WORLD_AIRPORTS) AIRPORT_BY_CODE[_a[0]] = _a;
 // Keep the active DEM at high detail even with an older map-data bundle.
 const ACTIVE_DEM_ZOOM = Math.max(15, DEM_TERRAIN_ZOOM);
+// Preserve the first real startup error if asynchronous DEM requests finish later.
+let startupFailed = false;
 
 // ---------------------------------------------------------------------------
 // 基本工具
@@ -497,7 +499,7 @@ async function loadElevationNeighborhood(lat, lon, radius = 3) {
   elevationSource = routeCovered ? 'AWS Terrarium DEM · Sai Kung route covered' :
     loaded > 0 ? 'partial AWS DEM · Sai Kung route using fallback' : 'procedural fallback · Sai Kung route DEM unavailable';
   if (loaded > 0) {
-    if ($('load-label') && !G.ready) $('load-label').textContent = routeCovered ?
+    if ($('load-label') && !G.ready && !startupFailed) $('load-label').textContent = routeCovered ?
       '西貢別墅至市中心實測高程已載入' : '西貢部分高程已載入；主路線暫用備援地形';
     if (G.ready && typeof buildTerrain === 'function') {
       refreshElevationWorld();
@@ -4546,6 +4548,7 @@ let flyleStartPromise = null;
 export function startFLYLE() {
   if (flyleStartPromise) return flyleStartPromise;
   flyleStartPromise = boot().catch((err) => {
+    startupFailed = true;
     console.error('BOOT ERROR', err);
     const el = $('load-label');
     const pct = $('load-pct');

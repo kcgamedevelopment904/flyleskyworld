@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
-import { projectBuildingFootprint } from '../src/building-footprints.js';
+import { projectBuildingFootprint, polygonSelfIntersects } from '../src/building-footprints.js';
 const project=(lat,lon)=>({x:lon*100000,z:lat*100000});
 const b={p:[[22,114],[22,114.001],[22.001,114.001],[22.001,114],[22,114]]};
 const f=projectBuildingFootprint(b,project);
+const simpleRectangle = [{x:0,y:0},{x:5,y:0},{x:5,y:4},{x:0,y:4}];
+const concavePolygon = [{x:0,y:0},{x:5,y:0},{x:5,y:5},{x:2,y:2},{x:0,y:5}];
+const crossingPolygon = [{x:0,y:0},{x:5,y:5},{x:0,y:5},{x:4,y:0}];
+assert.equal(polygonSelfIntersects(simpleRectangle), false, 'simple rectangle has no crossing edges');
+assert.equal(polygonSelfIntersects(concavePolygon), false, 'valid concave polygon has no crossing edges');
+assert.equal(polygonSelfIntersects(crossingPolygon), true, 'self-crossing polygon is detected');
+assert.equal(polygonSelfIntersects([{x:0,y:0},{x:1,y:1},{x:2,y:2}]), false, 'triangle has no non-adjacent edges to cross');
+assert.equal(polygonSelfIntersects([{x:0,y:0},{x:1,y:1},{x:NaN,y:2},{x:0,y:2}]), false, 'malformed polygon cannot crash geometry validation');
 assert.ok(f,'valid polygon is projected');
 assert.equal(f.points.length,4,'duplicate closing point removed');
 assert.ok(Math.abs(f.area-10000)<0.01,'polygon area preserved');
