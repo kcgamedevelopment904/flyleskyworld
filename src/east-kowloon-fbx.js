@@ -171,6 +171,11 @@ export function createEastKowloonFbxRegion(options) {
           anchorWorld.z - anchorCenter.z
         );
         object.updateMatrixWorld(true);
+        const placedAnchorBox = new THREE.Box3().setFromObject(anchorObject);
+        const anchorVerticalError = Math.abs(placedAnchorBox.min.y - anchorGroundY);
+        if (anchorVerticalError > 0.05) {
+          throw new Error('FBX anchor vertical alignment error: ' + anchorVerticalError.toFixed(3) + ' m.');
+        }
 
         const bounds = new THREE.Box3().setFromObject(object);
         if (!asFiniteBounds(bounds)) throw new Error('FBX scene has no valid world bounds.');
@@ -196,6 +201,11 @@ export function createEastKowloonFbxRegion(options) {
         });
 
         diagnostics = countSceneGeometry(object);
+        diagnostics.anchorAlignment = {
+          groundY: anchorGroundY,
+          meshBaseY: placedAnchorBox.min.y,
+          verticalError: anchorVerticalError
+        };
         if (diagnostics.meshes < 35 || diagnostics.chunks < 20 || diagnostics.landmarks < 10 ||
             diagnostics.vertices < 200000 || diagnostics.triangles < 150000) {
           throw new Error('FBX scene content check failed: ' + JSON.stringify(diagnostics));
