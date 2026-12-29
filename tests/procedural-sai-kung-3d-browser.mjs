@@ -52,7 +52,7 @@ function validateGeometry(data,profile){
     }
   }
   assert.ok(data.placement.lowRise.placed>=18,profile+': too few low-rise buildings were safely placed');
-  assert.ok(data.placement.midRise.placed>=12,profile+': too few mid-rise buildings were safely placed ('+data.placement.midRise.placed+' placed after '+data.placement.midRise.attempts+' attempts)');
+  assert.ok(data.placement.midRise.placed>=12,profile+': too few mid-rise buildings were safely placed ('+data.placement.midRise.placed+' placed after '+data.placement.midRise.attempts+' attempts; shopRows='+data.shopRows.length+', individualShops='+data.shopRows.reduce((sum,row)=>sum+row.shopBays,0)+')');
   assert.ok(data.buildings.length>=31,profile+': building placement unexpectedly sparse');
   assert.ok(data.shopRows.length>=6,profile+': too few continuous street-front shop rows ('+data.shopRows.length+')');
   assert.ok(data.shopRows.reduce((sum,row)=>sum+row.shopBays,0)>=30,profile+': too few individual street-front shops');
