@@ -25,14 +25,27 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Diagnose official LandsD HTTPS endpoints
+        run: |
+          python - <<'PY'
+          import ssl, urllib.request
+          for host in ("open.hkmapservice.gov.hk", "www.hkmapservice.gov.hk", "hkmapservice.gov.hk"):
+              url = "https://" + host + "/"
+              try:
+                  with urllib.request.urlopen(url, timeout=15, context=ssl.create_default_context()) as response:
+                      print(host, "TLS_OK", response.status, response.geturl())
+              except Exception as exc:
+                  print(host, "TLS_ERROR", repr(exc))
+          PY
       - name: Test source downloader
-        run: python -m unittest tests.test_sai_kung_official_map_download
+        run: python -m unittest discover -s tests -p "test_sai_kung_official_map_download.py"
       - name: Download official Sai Kung source layers
         run: python scripts/download-sai-kung-official-map.py
       - name: Upload raw map sources and download report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: sai-kung-official-map-raw
           path: build/sai-kung-official/
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 7
