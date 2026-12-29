@@ -37,6 +37,17 @@ class SaiKungDownloaderTests(unittest.TestCase):
         self.assertNotIn("/", MODULE.safe_name("../../Sai Kung"))
         self.assertNotIn("\\", MODULE.safe_name("Sai\\Kung"))
 
+    def test_pinned_hongkong_post_ca_fingerprints_are_sha256(self):
+        self.assertEqual(len(MODULE.HKMS_TRUST_CERTIFICATES), 2)
+        for _label, url, fingerprint in MODULE.HKMS_TRUST_CERTIFICATES:
+            self.assertTrue(url.startswith("https://www1.ecert.gov.hk/"))
+            self.assertEqual(len(fingerprint), 64)
+            self.assertTrue(all(ch in "0123456789ABCDEF" for ch in fingerprint))
+
+    def test_rejects_invalid_ca_pem(self):
+        with self.assertRaises(RuntimeError):
+            MODULE.certificate_sha256_from_pem(b"not a PEM certificate")
+
     def test_extension_detection(self):
         self.assertEqual(MODULE.extension_for_url("https://example.test/data.kmz"), ".kmz")
         self.assertEqual(MODULE.extension_for_url("https://example.test/file"), ".bin")

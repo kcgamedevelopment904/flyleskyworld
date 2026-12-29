@@ -14,6 +14,8 @@ import re
 import sys
 import ssl
 import subprocess
+import tempfile
+from functools import lru_cache
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,6 +29,22 @@ DEFAULT_OUTPUT = Path("build/sai-kung-official")
 USER_AGENT = "FLYLE-SaiKung-OfficialMapData/1.0 (map data validation)"
 TIMEOUT_SECONDS = 120
 CHUNK_SIZE = 1024 * 1024
+
+# These exact SHA-256 fingerprints are published by Hongkong Post e-Cert.
+# The current 2025-reissued intermediate is used; the older same-name CA was
+# revoked on 11 June 2026 and must never be trusted.
+HKMS_TRUST_CERTIFICATES = (
+    (
+        "Hongkong Post e-Cert SSL CA 3 - 17 (2025 reissue)",
+        "https://www1.ecert.gov.hk/root/ecert_ssl_ca_3-17_pem.crt",
+        "CB730C3A5FE958B8BDC5B363892C9F530B33F98A43CE3C2578FCE096B4AE233C",
+    ),
+    (
+        "Hongkong Post Root CA 3",
+        "https://www1.ecert.gov.hk/root/root_ca_3_pem.crt",
+        "5A2FC03F0C83B090BBFA40604B0988446C7636183DF9846E17101A447FB8EFD6",
+    ),
+)
 
 
 def safe_name(value: str) -> str:
@@ -82,21 +100,94 @@ def candidate_urls(url: str) -> list[str]:
     return candidates
 
 
+def certificate_sha256_from_pem(pem_bytes: bytes) -> str:
+    """Return the SHA-256 fingerprint of a single PEM X.509 certificate."""
+    try:
+        pem_text = pem_bytes.decode("ascii")
+        matches = re.findall(
+            r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----",
+            pem_text,
+            flags=re.DOTALL,
+        )
+        if len(matches) != 1:
+            raise ValueError("expected exactly one PEM certificate")
+        der_bytes = ssl.PEM_cert_to_DER_cert(matches[0])
+    except Exception as exc:
+        raise RuntimeError(f"invalid PEM certificate: {exc}") from exc
+    return hashlib.sha256(der_bytes).hexdigest().upper()
+
+
+def fetch_pinned_ca_certificate(label: str, url: str, expected_sha256: str) -> bytes:
+    """Fetch CA material over verified HTTPS and pin its published DER fingerprint."""
+    parsed_url = urllib.parse.urlsplit(url)
+    if parsed_url.scheme != "https" or parsed_url.hostname != "www1.ecert.gov.hk":
+        raise RuntimeError(f"CA source is not the approved official HTTPS host: {url}")
+
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/x-x509-ca-cert"},
+    )
+    with urllib.request.urlopen(
+        request,
+        timeout=30,
+        context=ssl.create_default_context(),
+    ) as response:
+        final = urllib.parse.urlsplit(response.geturl())
+        if final.scheme != "https" or final.hostname != "www1.ecert.gov.hk":
+            raise RuntimeError(
+                f"unexpected redirect for official CA material: {response.geturl()}"
+            )
+        pem_bytes = response.read(256 * 1024 + 1)
+
+    if len(pem_bytes) > 256 * 1024:
+        raise RuntimeError(f"official CA certificate is unexpectedly large: {label}")
+    actual_sha256 = certificate_sha256_from_pem(pem_bytes)
+    if actual_sha256 != expected_sha256:
+        raise RuntimeError(
+            f"official CA fingerprint mismatch for {label}: "
+            f"expected {expected_sha256}, got {actual_sha256}"
+        )
+    return pem_bytes
+
+
+@lru_cache(maxsize=1)
+def verified_hkms_ca_bundle_path() -> Path:
+    """Build a CA bundle only from official certificates with pinned fingerprints."""
+    pem_certificates = [
+        fetch_pinned_ca_certificate(label, url, fingerprint)
+        for label, url, fingerprint in HKMS_TRUST_CERTIFICATES
+    ]
+    bundle_path = Path(tempfile.gettempdir()) / "flyle-hkms-verified-ca-bundle.pem"
+    bundle_path.write_bytes(b"\n".join(pem.strip() for pem in pem_certificates) + b"\n")
+    return bundle_path
+
+
+def ssl_context_for_url(url: str) -> ssl.SSLContext:
+    """Use the normal platform trust store plus pinned Hongkong Post CA for HKMS."""
+    context = ssl.create_default_context()
+    hostname = (urllib.parse.urlsplit(url).hostname or "").lower()
+    if hostname == "hkmapservice.gov.hk" or hostname.endswith(".hkmapservice.gov.hk"):
+        context.load_verify_locations(cafile=str(verified_hkms_ca_bundle_path()))
+    return context
+
+
 def open_url(url: str):
     request_headers = {
         "User-Agent": USER_AGENT,
         "Accept": "*/*",
     }
     failures = []
-    context = ssl.create_default_context()
     for candidate in candidate_urls(url):
+        parsed = urllib.parse.urlsplit(candidate)
+        if parsed.scheme != "https":
+            raise RuntimeError(f"refusing non-HTTPS official source URL: {candidate}")
         request = urllib.request.Request(candidate, headers=request_headers)
         try:
             return urllib.request.urlopen(
-                request, timeout=TIMEOUT_SECONDS, context=context
+                request, timeout=TIMEOUT_SECONDS, context=ssl_context_for_url(candidate)
             )
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            failures.append(f"{urllib.parse.urlsplit(candidate).netloc}: {exc}")
+        except (urllib.error.URLError, TimeoutError, OSError, RuntimeError) as exc:
+            failures.append(f"{parsed.netloc}: {exc}")
     raise RuntimeError(
         "all official LandsD HTTPS download hosts failed certificate/network "
         "validation; " + " | ".join(failures)
@@ -109,8 +200,8 @@ def download_file(url: str, destination: Path) -> dict[str, Any]:
     final_url = url
     byte_count = 0
 
-    # Prefer Python's standard HTTPS stack. If its CA bundle cannot validate
-    # the HKMS host, retry with system curl; TLS verification remains enabled.
+    # Use verified Python TLS first. For HKMS, load the officially published,
+    # SHA-256-pinned Hongkong Post intermediate and root CA certificates.
     try:
         with open_url(url) as response, destination.open("wb") as output:
             content_type = response.headers.get("Content-Type", "")
@@ -136,10 +227,15 @@ def download_file(url: str, destination: Path) -> dict[str, Any]:
                 "--max-time", str(TIMEOUT_SECONDS),
                 "--retry", "2",
                 "--user-agent", USER_AGENT,
+            ]
+            candidate_host = (urllib.parse.urlsplit(candidate).hostname or "").lower()
+            if candidate_host == "hkmapservice.gov.hk" or candidate_host.endswith(".hkmapservice.gov.hk"):
+                command.extend(["--cacert", str(verified_hkms_ca_bundle_path())])
+            command.extend([
                 "--output", str(destination),
                 "--write-out", "\\n%{http_code}\\t%{content_type}\\t%{url_effective}",
                 candidate,
-            ]
+            ])
             try:
                 completed = subprocess.run(
                     command, check=True, capture_output=True, text=True
