@@ -1,0 +1,38 @@
+import importlib.util
+import unittest
+from pathlib import Path
+from shapely.geometry import Point, box
+
+SCRIPT = Path("scripts/build-sai-kung-official-map.py")
+SPEC = importlib.util.spec_from_file_location("sai_kung_map_builder", SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+
+class SaiKungMapBuilderTests(unittest.TestCase):
+    def test_dms_to_decimal(self):
+        self.assertAlmostEqual(MODULE.dms_to_decimal("22-23-1"), 22.3836111111, places=8)
+
+    def test_html_traffic_aid_attributes(self):
+        description = "<table><tr><td>Feature ID</td><td>1234</td></tr><tr><td>Line Type</td><td>RM1178</td></tr></table>"
+        result = MODULE.html_description_properties(description)
+        self.assertEqual(result["Feature ID"], "1234")
+        self.assertEqual(result["Line Type"], "RM1178")
+
+    def test_fallback_scope_includes_only_declared_windows(self):
+        windows = {
+            "town": (114.255, 22.368, 114.290, 22.395),
+            "tko": (114.220, 22.280, 114.300, 22.350),
+        }
+        self.assertTrue(MODULE.point_in_scope(Point(114.27, 22.381), None, windows))
+        self.assertTrue(MODULE.point_in_scope(Point(114.26, 22.30), None, windows))
+        self.assertFalse(MODULE.point_in_scope(Point(114.10, 22.40), None, windows))
+
+    def test_official_polygon_scope(self):
+        district = box(114.2, 22.2, 114.4, 22.5)
+        self.assertTrue(MODULE.point_in_scope(Point(114.27, 22.38), district, None))
+        self.assertFalse(MODULE.point_in_scope(Point(114.1, 22.38), district, None))
+
+
+if __name__ == "__main__":
+    unittest.main()
