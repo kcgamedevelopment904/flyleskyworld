@@ -17,6 +17,8 @@
 - 索引欄位包括 `SHEETNO`、`GML`、`FGDB`、`REVISIONDATE`；先用空間範圍查出相交圖幅，再下載每張圖幅的 GML/FGDB。
 - 每張 GML 直接下載格式：`https://open.hkmapservice.gov.hk/OpenData/directDownload?productName=iB1000&sheetName={SHEETNO}&productFormat=GML`
 - 座標系統：HK1980 Grid / EPSG:2326；高程基準：HKPD。轉換至 WGS84 後才交給遊戲座標投影。
+- iB1000 GML 官方圖徵字典（2023-03 版本）已核對：`F` 柵欄、`PA` 行人路邊線（包括單車徑邊線）、`FP/FPW` 小徑、`CPA` 停車場面、`FOF` 足球場、`STA` 看台、`TEC` 網球場、`SHE/SHG` 高程點及 `CNS/CIU` 等高線。不能只匯入道路中心線；須同時處理道路邊線、行人路邊線及場地多邊形。
+- 官方圖徵字典 PDF：https://www.landsd.gov.hk/doc/en/mapping/digital-map/common/feature/ib1_gml_mf.pdf
 - 用途：道路／路面及行人設施幾何、建築物、地形等高線／高程點、海岸及地貌。iB1000 部分區域有 2 米等高線，需按實際圖幅檢查。
 
 ### 2. 運輸署「輔助交通設備圖（第二代）」
@@ -72,6 +74,8 @@
 7. 不更改正式遊戲存檔、車輛、飛行、HUD、音效、人物生成點及西貢海灣別墅座標。
 
 ## 目前狀態
+
+2026-12-29 首次自動下載：CSDI iB1000 圖幅索引已成功回傳與西貢範圍相交的圖幅清單；下載第一張 GML 時，GitHub Runner 對 `open.hkmapservice.gov.hk` 的 TLS 憑證驗證失敗。已加入官方 HTTPS 主機別名安全重試（不關閉憑證檢查）、端點診斷及失敗報告保存。尚未取得及解壓任何 iB1000 GML，因此幾何匯入仍未開始。
 
 這是已核實來源的匯入規格，不代表已完成下載或已進入正式版。官方 GML/KMZ 原始檔仍須由網路可用的建置環境下載、裁剪、轉換及逐層驗證；完成驗證前不會宣稱資料已匯入或把未測試的地圖推到正式版。
 
