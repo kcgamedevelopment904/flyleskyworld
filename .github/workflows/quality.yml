@@ -16,12 +16,14 @@ jobs:
           node-version: 22
       - name: Check JavaScript module syntax
         run: |
-          for file in hk-map-3d.js world-map-data.js src/p1.js src/p2.js src/p4.js src/hkgtat0-streamer.js src/workers/hkgtat0-chunk.worker.js src/east-kowloon-fbx.js admin.js official-sai-kung-test/app.js procedural-sai-kung-3d/app.js; do
+          for file in hk-map-3d.js world-map-data.js src/p1.js src/p2.js src/p4.js src/hkgtat0-streamer.js src/workers/hkgtat0-chunk.worker.js src/east-kowloon-fbx.js src/public-map-data.js admin.js official-sai-kung-test/app.js procedural-sai-kung-3d/app.js; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
       - name: Run project smoke checks
         run: node tests/smoke.mjs
+      - name: Run public map-data regression checks
+        run: node tests/public-map-data.mjs
       - name: Run Supabase version catalogue checks
         run: node tests/version-catalog.mjs
       - name: Run East Kowloon FBX integration checks
