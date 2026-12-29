@@ -212,7 +212,7 @@ function shopRowIsSafe(street,side,t,length,depth){
   }
   return {x,z,tan,normal:normal.clone(),radius,roadClearance:minRoadClearance};
 }
-function createConnectedShopRow(street,side,t,length=30,depth=11,floors=5){
+function createConnectedShopRow(street,side,t,length=30,depth=9.5,floors=5){
   const safe=shopRowIsSafe(street,side,t,length,depth);
   if(!safe)return null;
   const storey=3.25,height=floors*storey;
@@ -279,8 +279,8 @@ function placeConnectedShopRows(){
     const street=streets.find(s=>s.name===name);if(!street)continue;
     for(let i=0;i<positions.length;i++){
       const side=((shopRows.length+i)%2===0)?-1:1;
-      createConnectedShopRow(street,side,positions[i],30,11,5);
-      if(shopRows.length>=8)return {placed:shopRows.length};
+      createConnectedShopRow(street,side,positions[i],30,9.5,5);
+      if(shopRows.length>=6)return {placed:shopRows.length};
     }
   }
   return {placed:shopRows.length};
