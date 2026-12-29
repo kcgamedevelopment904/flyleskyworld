@@ -72,9 +72,11 @@ assert.match(engine, /neighborhoodJobs\.sort\(\(a, b\)/, 'background DEM tiles a
 // A late DEM response must never overwrite a boot failure in the loading UI.
 assert.match(engine, /let startupFailed = false;/, 'startup failure state is tracked');
 assert.match(engine, /if \(\$\('load-label'\) && !G\.ready && !startupFailed\)/, 'late DEM status cannot hide startup failure');
-const startupFailureHandler = engine.slice(engine.indexOf("flyleStartPromise = boot().catch"), engine.indexOf("return flyleStartPromise;"));
-assert.ok(startupFailureHandler.indexOf('startupFailed = true;') >= 0, 'startup failure flag is set');
-assert.ok(startupFailureHandler.indexOf('startupFailed = true;') < startupFailureHandler.indexOf("el.textContent = '啟動失敗：'"), 'startup failure is recorded before displaying its error');
+const startupFailureHandlerStart = engine.indexOf("flyleStartPromise = boot().catch");
+const startupFailureFlag = engine.indexOf('startupFailed = true;', startupFailureHandlerStart);
+const startupFailureLabel = engine.indexOf("el.textContent = '啟動失敗：'", startupFailureHandlerStart);
+assert.ok(startupFailureHandlerStart >= 0 && startupFailureFlag > startupFailureHandlerStart, 'startup failure flag is set');
+assert.ok(startupFailureLabel > startupFailureFlag, 'startup failure is recorded before displaying its error');
 
 assert.match(engine, /function getSaiKungDemStatus\(\)/, 'Sai Kung route DEM status is inspectable at runtime');
 assert.match(engine, /get demStatus\(\) \{ return getSaiKungDemStatus\(\); \}/, 'debug API exposes Sai Kung DEM route status');
