@@ -201,5 +201,21 @@
     "south": 22.368,
     "east": 114.29,
     "north": 22.395
+  },
+  "roadMarkingDictionary": {
+    "publisher": "Transport Department",
+    "document": "Transport Planning & Design Manual, Volume 3",
+    "edition": "November 2025",
+    "table": "5.3.2.1",
+    "verifiedCodes": [
+      "RM1001",
+      "RM1002",
+      "RM1003",
+      "RM1004",
+      "RM1040",
+      "RM1041",
+      "RM1104",
+      "RM1109"
+    ]
   }
 }
