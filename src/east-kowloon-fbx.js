@@ -38,6 +38,12 @@ function countSceneGeometry(root) {
   const result = { meshes: 0, vertices: 0, triangles: 0, materials: 0, chunks: 0, landmarks: 0 };
   const materialIds = new Set();
   root.traverse((object) => {
+    // FBXLoader creates a named Group for models with multiple material slots
+    // (the city chunks use 22 each), then nests unnamed Mesh children inside it.
+    // Count the named model/group, not just its renderable child meshes.
+    const originalName = object.userData?.originalName || object.name || '';
+    if (/^Chunk_X[+-]\d+_Y[+-]\d+/.test(originalName)) result.chunks++;
+    if (/^Landmark_\d+_/.test(originalName)) result.landmarks++;
     if (!object.isMesh || !object.geometry) return;
     result.meshes++;
     const position = object.geometry.getAttribute('position');
@@ -46,8 +52,6 @@ function countSceneGeometry(root) {
     result.triangles += index ? index.count / 3 : (position ? position.count / 3 : 0);
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of materials) if (material) materialIds.add(material.uuid);
-    if (/^Chunk_X[+-]\d+_Y[+-]\d+/.test(object.name)) result.chunks++;
-    if (/^Landmark_\d+_/.test(object.name)) result.landmarks++;
   });
   result.materials = materialIds.size;
   return result;
@@ -194,7 +198,11 @@ export function createEastKowloonFbxRegion(options) {
 
         const chunks = [];
         object.traverse((child) => {
-          if (!child.isMesh || !/^Chunk_X[+-]\d+_Y[+-]\d+/.test(child.name)) return;
+          // A multi-material FBX model is a Group with multiple unnamed Mesh
+          // children. Toggle the named Group so all of its material submeshes
+          // remain together; single-material chunks are Mesh objects themselves.
+          const originalName = child.userData?.originalName || child.name || '';
+          if (!/^Chunk_X[+-]\d+_Y[+-]\d+/.test(originalName)) return;
           const box = new THREE.Box3().setFromObject(child);
           if (!asFiniteBounds(box)) return;
           chunks.push({ object: child, center: box.getCenter(new THREE.Vector3()) });
