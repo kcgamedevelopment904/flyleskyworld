@@ -1,0 +1,145 @@
+{
+  "project": "FLYLE",
+  "layerPack": "sai-kung-official-map",
+  "status": "sources_verified_download_and_ingestion_pending",
+  "coordinateReferenceSystem": {
+    "source": "EPSG:2326",
+    "game": "WGS84 local tangent plane around villa",
+    "verticalDatum": "HKPD"
+  },
+  "initialBboxWgs84": {
+    "west": 114.255,
+    "south": 22.368,
+    "east": 114.29,
+    "north": 22.395
+  },
+  "villa": {
+    "name": "西貢海灣別墅",
+    "lat": 22.3814,
+    "lon": 114.2705,
+    "locked": true
+  },
+  "sources": [
+    {
+      "id": "landsd_ib1000",
+      "publisher": "Lands Department",
+      "format": [
+        "GML",
+        "FGDB"
+      ],
+      "service": "https://portal.csdi.gov.hk/server/rest/services/common/landsd_rcd_1637223748322_25497/FeatureServer/0",
+      "tileQuery": "/query",
+      "downloadTemplate": "https://open.hkmapservice.gov.hk/OpenData/directDownload?productName=iB1000&sheetName={SHEETNO}&productFormat=GML",
+      "update": "bi-weekly",
+      "layers": [
+        "road_geometry",
+        "footpaths",
+        "buildings",
+        "relief_contours",
+        "spot_heights",
+        "fences",
+        "land_cover"
+      ]
+    },
+    {
+      "id": "td_traffic_aids",
+      "publisher": "Transport Department",
+      "format": [
+        "KMZ",
+        "KML"
+      ],
+      "update": "monthly",
+      "layers": [
+        {
+          "id": "road_markings",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_RD_MARK_LINE.kmz"
+        },
+        {
+          "id": "road_marking_representation",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_RD_MARK_LINE_C.kmz"
+        },
+        {
+          "id": "road_marking_annotations",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_RD_MARK_ANNO_PT.kmz"
+        },
+        {
+          "id": "road_marking_symbols_point",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_RD_MARK_SYM_PT.kmz"
+        },
+        {
+          "id": "road_marking_symbols_line",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_RD_MARK_SYM_LINE.kmz"
+        },
+        {
+          "id": "crossings",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_CROSSING_LINE.kmz"
+        },
+        {
+          "id": "yellow_box",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_YL_BOX_LINE.kmz"
+        },
+        {
+          "id": "railings",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_RAILING_LINE.kmz"
+        }
+      ]
+    },
+    {
+      "id": "td_cycle_tracks",
+      "publisher": "Transport Department",
+      "format": [
+        "KMZ"
+      ],
+      "url": "https://www.td.gov.hk/datagovhk_tis/cycling-information/CYCTRACK.kmz",
+      "lastVerifiedUpdate": "2026-10-23"
+    },
+    {
+      "id": "hkpf_police_stations",
+      "publisher": "Hong Kong Police Force",
+      "format": [
+        "ArcGIS FeatureServer"
+      ],
+      "url": "https://portal.csdi.gov.hk/server/rest/services/common/police_rcd_1639562064290_95464/FeatureServer/0"
+    },
+    {
+      "id": "lcsd_sports_grounds",
+      "publisher": "Leisure and Cultural Services Department",
+      "format": [
+        "JSON"
+      ],
+      "url": "https://www.lcsd.gov.hk/datagovhk/facility/facility-sg.json"
+    },
+    {
+      "id": "td_carparks",
+      "publisher": "Transport Department",
+      "format": [
+        "JSON"
+      ],
+      "url": "https://resource.data.one.gov.hk/td/carpark/basic_info_all.json"
+    },
+    {
+      "id": "gpa_carparks",
+      "publisher": "Government Property Agency",
+      "format": [
+        "JSON"
+      ],
+      "url": "https://www.gpa.gov.hk/doc/psi/ds/psi-t-cp_ENG.json"
+    }
+  ],
+  "integrity": {
+    "downloaded": false,
+    "cropped": false,
+    "geometriesValidated": false,
+    "integratedIntoProduction": false,
+    "note": "Only source records are verified. Do not mark any map layer as imported until source download, transformation, clipping and spatial validation pass."
+  },
+  "protectedSystems": [
+    "save_system",
+    "vehicles",
+    "flight",
+    "HUD",
+    "audio",
+    "spawn",
+    "villa_coordinates"
+  ]
+}
