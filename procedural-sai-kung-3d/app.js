@@ -178,8 +178,8 @@ function building(x,z,w,d,h,style=0,yaw=0,kind='town-building'){
   scene.add(group);buildings.push(group);return group;
 }
 function tryPlaceAlongStreet(street,style){
-  const w=style?10+rnd()*8:7+rnd()*5;
-  const d=style?9+rnd()*7:7+rnd()*5;
+  const w=style?8+rnd()*5:7+rnd()*5;
+  const d=style?7+rnd()*4:7+rnd()*5;
   const h=style?18+rnd()*28:7+rnd()*12;
   const t=.12+rnd()*.76,side=rnd()<.5?-1:1,along=(rnd()-.5)*7;
   const {p,tan,side:normal}=frameOnStreet(street,t);
@@ -193,7 +193,7 @@ function tryPlaceAlongStreet(street,style){
 }
 function placeStreetBuildings(count,style){
   const candidates=streets.filter(s=>!["Hiram's Highway",'Tan Cheung Road'].includes(s.name));
-  let placed=0,attempts=0,maxAttempts=count*100;
+  let placed=0,attempts=0,maxAttempts=count*(style?350:100);
   while(placed<count&&attempts<maxAttempts){
     attempts++;
     const street=candidates[Math.floor(rnd()*candidates.length)];
