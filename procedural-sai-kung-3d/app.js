@@ -92,90 +92,201 @@ for(const street of streets.filter(s=>s.width>=10)){
     dash.rotation.y=-Math.atan2(tan.x,tan.z);scene.add(dash);
   }
 }
-// Detailed buildings are placed only after checking their complete conservative footprint
-// against every road centre line and every previously placed building.
+// Buildings use oriented footprints so shop units can share party walls along a continuous
+// street frontage without colliding with the carriageway or unrelated neighbouring blocks.
 let seed=823;
 function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
 const sidewalkWidth=2.1;
 const buildings=[];
+const shopFrontageRows=[];
+const shopSignLabels=['CAFE','MART','PHARMACY','BAKERY','GROCERY','TEA ROOM','MOBILE','STATIONERY'];
+const shopSignColors=['#a64732','#28656a','#52638a','#a86a2d','#557448','#7e4b68','#40566f','#74623d'];
+const shopGlass=new THREE.MeshStandardMaterial({color:'#8ec1ca',roughness:.22,metalness:.18,transparent:true,opacity:.76});
+const shopDoorGlass=new THREE.MeshStandardMaterial({color:'#35535b',roughness:.2,metalness:.25,transparent:true,opacity:.72});
+const shopFrame=mat('#d8d0c0',.7,.1);
+const shopAwningMaterials=shopSignColors.map(c=>mat(c,.72,0));
+const shopSignMaterials=shopSignLabels.map((label,i)=>{
+  const signCanvas=document.createElement('canvas');signCanvas.width=512;signCanvas.height=128;
+  const ctx=signCanvas.getContext('2d');
+  ctx.fillStyle=shopSignColors[i];ctx.fillRect(0,0,512,128);
+  ctx.fillStyle='#f4eee0';ctx.font='bold 66px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(label,256,66);
+  ctx.fillStyle='rgba(255,255,255,.65)';ctx.fillRect(0,0,512,7);ctx.fillRect(0,121,512,7);
+  const texture=new THREE.CanvasTexture(signCanvas);texture.colorSpace=THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({map:texture,roughness:.62});
+});
 for(const street of streets){
   const sampleCount=Math.max(120,Math.ceil(street.curve.getLength()/.75));
   street.samples=[];
   for(let i=0;i<=sampleCount;i++){
-    const p=street.curve.getPoint(i/sampleCount);
+    const p=street.curve.getPointAt(i/sampleCount);
     street.samples.push({x:p.x,z:p.z});
   }
 }
-function pointToPolylineDistance(x,z,points){
-  let best=Infinity;
-  for(let i=1;i<points.length;i++){
-    const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z;
-    const lengthSq=dx*dx+dz*dz;
-    const t=lengthSq?THREE.MathUtils.clamp(((x-a.x)*dx+(z-a.z)*dz)/lengthSq,0,1):0;
-    const px=a.x+t*dx,pz=a.z+t*dz;
-    best=Math.min(best,Math.hypot(x-px,z-pz));
-  }
-  return best;
+function frameOnStreetDistance(street,distance){
+  const length=street.curve.getLength(),u=THREE.MathUtils.clamp(distance/length,0,1);
+  const p=street.curve.getPointAt(u),tan=street.curve.getTangentAt(u);
+  const side=new THREE.Vector3(-tan.z,0,tan.x).normalize();
+  return {p,tan,side};
 }
-function nearestRoadClearance(x,z,radius){
-  let clearance=Infinity,nearest=null;
-  for(const street of streets){
-    const gap=pointToPolylineDistance(x,z,street.samples)-street.width/2-radius;
-    if(gap<clearance){clearance=gap;nearest=street.name;}
-  }
-  return {clearance,nearest};
+function pointToFootprintDistance(px,pz,rect){
+  const dx=px-rect.x,dz=pz-rect.z,c=Math.cos(rect.yaw),s=Math.sin(rect.yaw);
+  const localX=c*dx-s*dz,localZ=s*dx+c*dz;
+  return Math.hypot(Math.max(Math.abs(localX)-rect.width/2,0),Math.max(Math.abs(localZ)-rect.depth/2,0));
 }
-function isBuildingPositionSafe(x,z,w,d){
-  const radius=Math.hypot(w+1,d+1.5)/2;
-  if(x-radius < -218 || x+radius > 218 || z-radius < -178 || z+radius > 178)return false;
-  if(nearestRoadClearance(x,z,radius).clearance < 3.2)return false;
-  const villaReserveRadius=Math.hypot(18,14.5)/2;
-  if(Math.hypot(x+150,z-112) < radius+villaReserveRadius+3)return false;
-  for(const other of buildings){
-    const separation=Math.hypot(x-other.position.x,z-other.position.z);
-    if(separation < radius+other.userData.footprintRadius+3)return false;
+function rectanglesTooClose(a,b,minimumGap=2.5){
+  const axes=[
+    [Math.cos(a.yaw),-Math.sin(a.yaw)],
+    [Math.sin(a.yaw),Math.cos(a.yaw)],
+    [Math.cos(b.yaw),-Math.sin(b.yaw)],
+    [Math.sin(b.yaw),Math.cos(b.yaw)]
+  ];
+  const dx=b.x-a.x,dz=b.z-a.z;
+  for(const [ax,az] of axes){
+    const distance=Math.abs(dx*ax+dz*az);
+    const ra=(a.width/2+minimumGap/2)*Math.abs(Math.cos(a.yaw)*ax-Math.sin(a.yaw)*az)
+      +(a.depth/2+minimumGap/2)*Math.abs(Math.sin(a.yaw)*ax+Math.cos(a.yaw)*az);
+    const rb=(b.width/2+minimumGap/2)*Math.abs(Math.cos(b.yaw)*ax-Math.sin(b.yaw)*az)
+      +(b.depth/2+minimumGap/2)*Math.abs(Math.sin(b.yaw)*ax+Math.cos(b.yaw)*az);
+    if(distance>=ra+rb)return false;
   }
   return true;
 }
-function building(x,z,w,d,h,style=0,yaw=0,kind='town-building'){
-  const base=heightAt(x,z)+.5,group=new THREE.Group();
-  group.position.set(x,base,z);group.rotation.y=yaw;
-  const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(style?'#d0c9b9':'#c9c5b9'));
-  body.position.y=h/2;body.castShadow=true;body.receiveShadow=true;group.add(body);
-  const roofMesh=new THREE.Mesh(new THREE.BoxGeometry(w+.6,.8,d+.6),roof);
-  roofMesh.position.y=h+.4;roofMesh.castShadow=true;group.add(roofMesh);
-  const roofUnitMat=mat('#777f7e',.72),ledgeMat=mat('#b9b5a9',.8);
-  for(let level=1;level<Math.max(2,Math.floor(h/3.1));level++){
-    const band=new THREE.Mesh(new THREE.BoxGeometry(w+.18,.16,d+.18),ledgeMat);
-    band.position.y=level*2.65+.95;group.add(band);
+function nearestRoadClearance(x,z,w,d,yaw){
+  const footprint={x,z,width:w,depth:d,yaw};
+  let clearance=Infinity,nearest=null;
+  for(const street of streets){
+    let localBest=Infinity;
+    for(const point of street.samples){
+      const gap=pointToFootprintDistance(point.x,point.z,footprint)-street.width/2;
+      if(gap<localBest)localBest=gap;
+      if(localBest<=-street.width/2)break;
+    }
+    if(localBest<clearance){clearance=localBest;nearest=street.name;}
   }
-  if(h>13){
-    for(let unit=0;unit<2;unit++){
-      const ac=new THREE.Mesh(new THREE.BoxGeometry(1.5,.75,1.1),roofUnitMat);
-      ac.position.set((unit?1:-1)*w*.23,h+1.15,(unit?1:-1)*d*.2);ac.castShadow=true;group.add(ac);
+  return {clearance,nearest};
+}
+function isBuildingPositionSafe(x,z,w,d,yaw,frontageId=null,frontageIndex=null){
+  const radius=Math.hypot(w,d)/2;
+  if(x-radius < -218 || x+radius > 218 || z-radius < -178 || z+radius > 178)return false;
+  if(nearestRoadClearance(x,z,w,d,yaw).clearance < 3.15)return false;
+  const villaReserveRadius=Math.hypot(18,14.5)/2;
+  if(pointToFootprintDistance(-150,112,{x,z,width:w+6,depth:d+6,yaw})<villaReserveRadius+1.5)return false;
+  const candidate={x,z,width:w,depth:d,yaw};
+  for(const other of buildings){
+    if(frontageId&&other.userData.frontageId===frontageId&&Math.abs(frontageIndex-other.userData.frontageIndex)===1)continue;
+    const previous={x:other.position.x,z:other.position.z,width:other.userData.footprintWidth,depth:other.userData.footprintDepth,yaw:other.userData.yaw};
+    const gap=frontageId&&other.userData.frontageId?1.0:2.5;
+    if(rectanglesTooClose(candidate,previous,gap))return false;
+  }
+  return true;
+}
+function addShopfrontDetails(group,w,d,h,shopIndex){
+  const groundHeight=3.8,z=d/2;
+  const sideWall=mat('#c5bba8',.86);
+  const roofUnitMat=mat('#777f7e',.72);
+  // The upper floors form one continuous mass; the ground floor stays open for shop windows.
+  const upper=new THREE.Mesh(new THREE.BoxGeometry(w,h-groundHeight,d),mat('#c7c0b2',.88));
+  upper.position.y=groundHeight+(h-groundHeight)/2;upper.castShadow=true;upper.receiveShadow=true;group.add(upper);
+  const rear=new THREE.Mesh(new THREE.BoxGeometry(w,groundHeight,.28),sideWall);
+  rear.position.set(0,groundHeight/2,-d/2+.14);group.add(rear);
+  const left=new THREE.Mesh(new THREE.BoxGeometry(.28,groundHeight,d),sideWall);
+  left.position.set(-w/2+.14,groundHeight/2,0);group.add(left);
+  const right=left.clone();right.position.x=w/2-.14;group.add(right);
+  const floor=new THREE.Mesh(new THREE.BoxGeometry(w,.24,d),mat('#aaa394'));
+  floor.position.y=.12;group.add(floor);
+  // A glazed shopfront, recessed door and fascia create a readable individual shop unit.
+  const glazing=new THREE.Mesh(new THREE.BoxGeometry(w-.78,2.35,.12),shopGlass);
+  glazing.position.set(0,1.55,z+.04);group.add(glazing);
+  const doorX=w*.22;
+  const door=new THREE.Mesh(new THREE.BoxGeometry(.92,2.45,.15),shopDoorGlass);
+  door.position.set(doorX,1.48,z+.13);group.add(door);
+  const doorFrame=new THREE.Mesh(new THREE.BoxGeometry(1.08,2.58,.12),shopFrame);
+  doorFrame.position.set(doorX,1.48,z+.09);group.add(doorFrame);
+  const handle=new THREE.Mesh(new THREE.BoxGeometry(.055,.46,.06),mat('#d4c6a0',.35,.7));
+  handle.position.set(doorX+.32,1.43,z+.22);group.add(handle);
+  for(const x of [-w/2+.16,w/2-.16]){
+    const pillar=new THREE.Mesh(new THREE.BoxGeometry(.28,groundHeight,.35),shopFrame);
+    pillar.position.set(x,groundHeight/2,z+.08);group.add(pillar);
+  }
+  const fascia=new THREE.Mesh(new THREE.BoxGeometry(w-.18,.82,.34),shopSignMaterials[shopIndex%shopSignMaterials.length]);
+  fascia.position.set(0,3.42,z+.2);fascia.castShadow=true;group.add(fascia);
+  const awning=new THREE.Mesh(new THREE.BoxGeometry(w-.12,.2,.92),shopAwningMaterials[shopIndex%shopAwningMaterials.length]);
+  awning.position.set(0,2.88,z+.57);awning.castShadow=true;group.add(awning);
+  const awningLip=new THREE.Mesh(new THREE.BoxGeometry(w-.12,.14,.12),shopFrame);
+  awningLip.position.set(0,2.79,z+1.02);group.add(awningLip);
+  // Repeated upper-floor windows and a continuous balcony edge tie neighbouring shops together.
+  const upperFloors=Math.max(2,Math.floor((h-groundHeight-1)/3.1));
+  for(let floorIndex=0;floorIndex<upperFloors;floorIndex++){
+    const y=groundHeight+1.45+floorIndex*3.05;
+    if(y>h-1.5)continue;
+    const window=new THREE.Mesh(new THREE.BoxGeometry(Math.min(1.8,w*.42),1.48,.12),glass);
+    window.position.set(0,y,d/2+.08);group.add(window);
+    const frame=new THREE.Mesh(new THREE.BoxGeometry(Math.min(2,w*.47),1.68,.14),shopFrame);
+    frame.position.set(0,y,d/2+.02);group.add(frame);
+    if(floorIndex===0){
+      const balcony=new THREE.Mesh(new THREE.BoxGeometry(w-.25,.12,.62),mat('#9e9d92',.72,.18));
+      balcony.position.set(0,y-.93,d/2+.32);group.add(balcony);
+      const rail=new THREE.Mesh(new THREE.BoxGeometry(w-.25,.09,.08),roofUnitMat);
+      rail.position.set(0,y-.52,d/2+.6);group.add(rail);
     }
   }
-  const floors=Math.max(2,Math.floor(h/3.1)),cols=Math.max(2,Math.floor(w/2.5));
-  const windowGeo=new THREE.BoxGeometry(Math.min(1.35,w/(cols+1)*.58),1.15,.12);
-  const frameGeo=new THREE.BoxGeometry(Math.min(1.55,w/(cols+1)*.68),1.38,.15);
-  for(let f=0;f<floors;f++)for(let c=0;c<cols;c++){
-    const xx=-w/2+(c+1)*w/(cols+1),yy=2+f*2.65;if(yy>h-1)continue;
-    const win=new THREE.Mesh(windowGeo,glass);win.position.set(xx,yy,d/2+.08);group.add(win);
-    const frame=new THREE.Mesh(frameGeo,mat('#e6dfd0'));frame.position.set(xx,yy,d/2+.02);group.add(frame);
-    if(style&&f>0){const balcony=new THREE.Mesh(new THREE.BoxGeometry(1.65,.12,.65),sidewalk);balcony.position.set(xx,yy-.85,d/2+.38);group.add(balcony);}
+  // Small rooftop service equipment is kept behind the parapet.
+  const parapet=new THREE.Mesh(new THREE.BoxGeometry(w+.18,.42,d+.18),roof);
+  parapet.position.y=h+.2;group.add(parapet);
+  const ac=new THREE.Mesh(new THREE.BoxGeometry(1.2,.62,.9),roofUnitMat);
+  ac.position.set(0,h+.64,-d*.2);ac.castShadow=true;group.add(ac);
+  return {shopfrontGlazing:1,shopSign:1,shopDoor:1};
+}
+function building(x,z,w,d,h,style=0,yaw=0,kind='town-building',meta={}){
+  const base=heightAt(x,z)+.5,group=new THREE.Group();
+  group.position.set(x,base,z);group.rotation.y=yaw;
+  let details={shopfrontGlazing:0,shopSign:0,shopDoor:0};
+  if(style===2){
+    details=addShopfrontDetails(group,w,d,h,meta.shopIndex||0);
+  }else{
+    const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(style?'#d0c9b9':'#c9c5b9'));
+    body.position.y=h/2;body.castShadow=true;body.receiveShadow=true;group.add(body);
+    const roofMesh=new THREE.Mesh(new THREE.BoxGeometry(w+.6,.8,d+.6),roof);
+    roofMesh.position.y=h+.4;roofMesh.castShadow=true;group.add(roofMesh);
+    const roofUnitMat=mat('#777f7e',.72),ledgeMat=mat('#b9b5a9',.8);
+    for(let level=1;level<Math.max(2,Math.floor(h/3.1));level++){
+      const band=new THREE.Mesh(new THREE.BoxGeometry(w+.18,.16,d+.18),ledgeMat);
+      band.position.y=level*2.65+.95;group.add(band);
+    }
+    if(h>13){
+      for(let unit=0;unit<2;unit++){
+        const ac=new THREE.Mesh(new THREE.BoxGeometry(1.5,.75,1.1),roofUnitMat);
+        ac.position.set((unit?1:-1)*w*.23,h+1.15,(unit?1:-1)*d*.2);ac.castShadow=true;group.add(ac);
+      }
+    }
+    const floors=Math.max(2,Math.floor(h/3.1)),cols=Math.max(2,Math.floor(w/2.5));
+    const windowGeo=new THREE.BoxGeometry(Math.min(1.35,w/(cols+1)*.58),1.15,.12);
+    const frameGeo=new THREE.BoxGeometry(Math.min(1.55,w/(cols+1)*.68),1.38,.15);
+    for(let f=0;f<floors;f++)for(let c=0;c<cols;c++){
+      const xx=-w/2+(c+1)*w/(cols+1),yy=2+f*2.65;if(yy>h-1)continue;
+      const win=new THREE.Mesh(windowGeo,glass);win.position.set(xx,yy,d/2+.08);group.add(win);
+      const frame=new THREE.Mesh(frameGeo,mat('#e6dfd0'));frame.position.set(xx,yy,d/2+.02);group.add(frame);
+      if(style&&f>0){const balcony=new THREE.Mesh(new THREE.BoxGeometry(1.65,.12,.65),sidewalk);balcony.position.set(xx,yy-.85,d/2+.38);group.add(balcony);}
+    }
+    const sideCount=Math.max(2,Math.floor(d/3));
+    for(let f=0;f<floors;f++)for(let c=0;c<sideCount;c++){
+      const win=new THREE.Mesh(new THREE.BoxGeometry(.12,1.1,1.15),darkGlass);
+      win.position.set(w/2+.08,2+f*2.65,-d/2+(c+1)*d/(sideCount+1));group.add(win);
+    }
+    if(style){
+      const canopy=new THREE.Mesh(new THREE.BoxGeometry(w+.4,.28,.9),mat('#59666a',.65,.15));
+      canopy.position.set(0,1.55,d/2+.35);group.add(canopy);
+    }
   }
-  const sideCount=Math.max(2,Math.floor(d/3));
-  for(let f=0;f<floors;f++)for(let c=0;c<sideCount;c++){
-    const win=new THREE.Mesh(new THREE.BoxGeometry(.12,1.1,1.15),darkGlass);
-    win.position.set(w/2+.08,2+f*2.65,-d/2+(c+1)*d/(sideCount+1));group.add(win);
-  }
-  if(style){
-    const canopy=new THREE.Mesh(new THREE.BoxGeometry(w+.4,.28,.9),mat('#59666a',.65,.15));
-    canopy.position.set(0,1.55,d/2+.35);group.add(canopy);
-  }
-  const footprintRadius=Math.hypot(w+1,d+1.5)/2;
-  const roadCheck=nearestRoadClearance(x,z,footprintRadius);
-  group.userData={kind,footprintRadius,roadClearance:roadCheck.clearance,nearestRoad:roadCheck.nearest,width:w,depth:d};
+  const footprintRadius=Math.hypot(w,d)/2;
+  const roadCheck=nearestRoadClearance(x,z,w,d,yaw);
+  group.userData={
+    kind,footprintRadius,roadClearance:roadCheck.clearance,nearestRoad:roadCheck.nearest,
+    footprintWidth:w,footprintDepth:d,yaw,
+    frontageId:meta.frontageId||null,frontageIndex:Number.isInteger(meta.frontageIndex)?meta.frontageIndex:null,
+    shopIndex:Number.isInteger(meta.shopIndex)?meta.shopIndex:null,...details
+  };
   scene.add(group);buildings.push(group);return group;
 }
 function tryPlaceAlongStreet(street,style){
@@ -187,8 +298,8 @@ function tryPlaceAlongStreet(street,style){
   const offset=street.width/2+sidewalkWidth+d/2+7+rnd()*3.5;
   const x=p.x+normal.x*offset*side+tan.x*along;
   const z=p.z+normal.z*offset*side+tan.z*along;
-  if(!isBuildingPositionSafe(x,z,w,d))return false;
-  const yaw=Math.atan2(-tan.z,tan.x);
+  const yaw=Math.atan2(-tan.z,tan.x)+(side===1?Math.PI:0);
+  if(!isBuildingPositionSafe(x,z,w,d,yaw))return false;
   building(x,z,w,d,h,style,yaw,style?'mid-rise':'low-rise');
   return true;
 }
@@ -202,8 +313,46 @@ function placeStreetBuildings(count,style){
   }
   return {placed,attempts};
 }
+function placeShopFrontageRows(){
+  const plans=[
+    {street:'Po Tung Road',side:-1,start:.18,units:4},
+    {street:'Po Tung Road',side:1,start:.56,units:4},
+    {street:'Fuk Man Road',side:-1,start:.22,units:4},
+    {street:'Fuk Man Road',side:1,start:.57,units:4},
+    {street:'Chan Man Street',side:-1,start:.16,units:4},
+    {street:'Mei Yu Street',side:1,start:.48,units:4}
+  ];
+  const unitWidth=6.4,depth=10.5;
+  let placed=0,attempts=0;
+  for(let rowIndex=0;rowIndex<plans.length;rowIndex++){
+    const plan=plans[rowIndex],street=streets.find(s=>s.name===plan.street);
+    const rowId='shopfront-'+(rowIndex+1),length=street.curve.getLength();
+    const startDistance=length*plan.start;
+    const rowHeight=17+rnd()*4;
+    const rowUnits=[];
+    for(let i=0;i<plan.units;i++){
+      attempts++;
+      const distance=startDistance+(i+.5)*unitWidth;
+      if(distance+unitWidth/2>length-2)continue;
+      const {p,tan,side:normal}=frameOnStreetDistance(street,distance);
+      const offset=street.width/2+sidewalkWidth+depth/2+1.65;
+      const x=p.x+normal.x*offset*plan.side;
+      const z=p.z+normal.z*offset*plan.side;
+      const yaw=Math.atan2(-tan.z,tan.x)+(plan.side===1?Math.PI:0);
+      if(!isBuildingPositionSafe(x,z,unitWidth,depth,yaw,rowId,i))continue;
+      const shopIndex=(rowIndex*3+i)%shopSignLabels.length;
+      const unit=building(x,z,unitWidth,depth,rowHeight,2,yaw,'shop-unit',{frontageId:rowId,frontageIndex:i,shopIndex});
+      rowUnits.push({index:i,x,z,width:unitWidth,depth,yaw,shopIndex});
+      placed++;
+    }
+    if(rowUnits.length)shopFrontageRows.push({id:rowId,street:plan.street,side:plan.side,units:rowUnits});
+  }
+  return {placed,attempts,rows:shopFrontageRows.length};
+}
+// Storefront rows are created first so later residential infill respects the continuous
+// commercial frontage. Each four-shop row shares party walls and a continuous upper mass.
+const midRisePlacement=placeShopFrontageRows();
 const lowRisePlacement=placeStreetBuildings(26,0);
-const midRisePlacement=placeStreetBuildings(20,1);
 // Villa compound on the west end, with gate, terrace, glass frontage and garden.
 const villa=building(-150,112,17,13,8,1,0,'villa');villa.children[0].material=mat('#e0d5bd');const pool=new THREE.Mesh(new THREE.BoxGeometry(10,.35,5),new THREE.MeshStandardMaterial({color:'#4c9eae',metalness:.25,roughness:.2}));pool.position.set(-150,heightAt(-150,96)+.8,96);scene.add(pool);
 const trunkGeo=new THREE.CylinderGeometry(.22,.34,3,7),crownGeo=new THREE.IcosahedronGeometry(2.4,1);const trunkInstances=new THREE.InstancedMesh(trunkGeo,trunk,180),crownInstances=new THREE.InstancedMesh(crownGeo,leaf,180);const dummy=new THREE.Object3D();let treeCount=0;for(let i=0;i<180;i++){const x=(rnd()-.5)*400,z=(rnd()-.5)*300;let lateral=Infinity;for(const street of streets){for(let j=0;j<=24;j++){const p=street.curve.getPoint(j/24);lateral=Math.min(lateral,Math.hypot(x-p.x,z-p.z))}}if(lateral<13||z<-155)continue;const scale=.65+rnd()*.9,y=heightAt(x,z);dummy.position.set(x,y+1.5*scale,z);dummy.scale.setScalar(scale);dummy.updateMatrix();trunkInstances.setMatrixAt(treeCount,dummy.matrix);dummy.position.set(x,y+4*scale,z);dummy.scale.set(scale,1.25*scale,scale);dummy.updateMatrix();crownInstances.setMatrixAt(treeCount,dummy.matrix);treeCount++}trunkInstances.count=treeCount;crownInstances.count=treeCount;trunkInstances.castShadow=true;crownInstances.castShadow=true;scene.add(trunkInstances,crownInstances);
@@ -231,7 +380,15 @@ window.__FLYLE_TEST__={
   getCameraState:()=>({position:camera.position.toArray(),distance:camera.position.distanceTo(controls.target)}),
   roads:streets.map(s=>({name:s.name,width:s.width,samples:s.samples.map(p=>({x:p.x,z:p.z}))})),
   intersections:intersectionSpecs.map(node=>({...node})),
-  buildings:buildings.map(b=>({kind:b.userData.kind,x:b.position.x,z:b.position.z,footprintRadius:b.userData.footprintRadius,roadClearance:b.userData.roadClearance,nearestRoad:b.userData.nearestRoad})),
+  buildings:buildings.map(b=>({
+    kind:b.userData.kind,x:b.position.x,z:b.position.z,footprintRadius:b.userData.footprintRadius,
+    footprintWidth:b.userData.footprintWidth,footprintDepth:b.userData.footprintDepth,yaw:b.userData.yaw,
+    frontageId:b.userData.frontageId,frontageIndex:b.userData.frontageIndex,
+    shopfrontGlazing:b.userData.shopfrontGlazing,shopSign:b.userData.shopSign,shopDoor:b.userData.shopDoor,
+    roadClearance:b.userData.roadClearance,nearestRoad:b.userData.nearestRoad
+  })),
+  shopFrontages:shopFrontageRows.map(row=>({...row,units:row.units.map(unit=>({...unit}))})),
+  shopUnitCount:buildings.filter(b=>b.userData.kind==='shop-unit').length,
   placement:{lowRise:lowRisePlacement,midRise:midRisePlacement,junctionPads:intersectionMeshes.length}
 };
 const grid=new THREE.GridHelper(440,44,'#b2c9c9','#b2c9c9');grid.position.y=-1.2;grid.material.transparent=true;grid.material.opacity=.12;scene.add(grid);
