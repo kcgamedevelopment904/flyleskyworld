@@ -27,7 +27,6 @@ export const EAST_KOWLOON_FBX_CONFIG = Object.freeze({
   activeBoundsPaddingMeters: 180,
   chunkRenderRadiusMeters: 2600,
   worldChunkSizeMeters: 800,
-  seaLevelY: -3.4
 });
 
 function asFiniteBounds(box) {
@@ -160,11 +159,15 @@ export function createEastKowloonFbxRegion(options) {
         if (!asFiniteBounds(anchorBox)) throw new Error('FBX anchor mesh has no valid bounds.');
         const anchorCenter = anchorBox.getCenter(new THREE.Vector3());
 
-        // Align the named cruise-terminal landmark to the WGS84 game projection.
-        // Keep the FBX water plane on the same Y level as FLYLE's ocean surface.
+        // Align the landmark's horizontal centre to the WGS84 game projection,
+        // but align its lowest point (not its centre) to the live DEM ground. The
+        // cruise terminal is a building on reclaimed land; dropping its centre to
+        // sea level would bury roughly half the terminal and the surrounding city.
+        const anchorGroundY = terrainHeight(anchorWorld.x, anchorWorld.z);
+        if (!Number.isFinite(anchorGroundY)) throw new Error('FBX anchor ground height is not finite.');
         object.position.set(
           anchorWorld.x - anchorCenter.x,
-          config.seaLevelY,
+          anchorGroundY - anchorBox.min.y,
           anchorWorld.z - anchorCenter.z
         );
         object.updateMatrixWorld(true);
