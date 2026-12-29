@@ -13,6 +13,7 @@ import mimetypes
 import re
 import sys
 import ssl
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -104,29 +105,84 @@ def open_url(url: str):
 
 def download_file(url: str, destination: Path) -> dict[str, Any]:
     destination.parent.mkdir(parents=True, exist_ok=True)
-    digest = hashlib.sha256()
+    content_type = ""
+    final_url = url
     byte_count = 0
-    with open_url(url) as response, destination.open("wb") as output:
-        content_type = response.headers.get("Content-Type", "")
-        while True:
-            block = response.read(CHUNK_SIZE)
-            if not block:
-                break
-            output.write(block)
-            digest.update(block)
-            byte_count += len(block)
+
+    # Prefer Python's standard HTTPS stack. If its CA bundle cannot validate
+    # the HKMS host, retry with system curl; TLS verification remains enabled.
+    try:
+        with open_url(url) as response, destination.open("wb") as output:
+            content_type = response.headers.get("Content-Type", "")
+            final_url = getattr(response, "url", url)
+            while True:
+                block = response.read(CHUNK_SIZE)
+                if not block:
+                    break
+                output.write(block)
+                byte_count += len(block)
+    except Exception as python_error:
+        destination.unlink(missing_ok=True)
+        curl_failures = []
+        for candidate in candidate_urls(url):
+            command = [
+                "curl",
+                "--fail",
+                "--location",
+                "--silent",
+                "--show-error",
+                "--proto", "=https",
+                "--proto-redir", "=https",
+                "--max-time", str(TIMEOUT_SECONDS),
+                "--retry", "2",
+                "--user-agent", USER_AGENT,
+                "--output", str(destination),
+                "--write-out", "\\n%{http_code}\\t%{content_type}\\t%{url_effective}",
+                candidate,
+            ]
+            try:
+                completed = subprocess.run(
+                    command, check=True, capture_output=True, text=True
+                )
+                details = completed.stdout.strip().split("\\t")
+                if len(details) >= 3:
+                    content_type = details[-2]
+                    final_url = details[-1]
+                byte_count = destination.stat().st_size if destination.exists() else 0
+                if byte_count > 0:
+                    break
+            except (subprocess.CalledProcessError, OSError) as curl_error:
+                stderr = getattr(curl_error, "stderr", "") or str(curl_error)
+                curl_failures.append(
+                    f"{urllib.parse.urlsplit(candidate).netloc}: {stderr.strip()}"
+                )
+                destination.unlink(missing_ok=True)
+        if byte_count == 0:
+            raise RuntimeError(
+                "official download failed using verified Python TLS and verified "
+                "system curl; Python: " + str(python_error) +
+                "; curl: " + " | ".join(curl_failures)
+            ) from python_error
+
     if byte_count == 0:
         destination.unlink(missing_ok=True)
         raise RuntimeError(f"empty response from {url}")
+
     # Detect common HTML error pages returned with HTTP 200.
     with destination.open("rb") as source:
         prefix = source.read(512).lstrip().lower()
     if prefix.startswith(b"<!doctype html") or prefix.startswith(b"<html"):
         destination.unlink(missing_ok=True)
         raise RuntimeError(f"server returned HTML instead of source data: {url}")
+
+    digest = hashlib.sha256()
+    with destination.open("rb") as source:
+        for block in iter(lambda: source.read(CHUNK_SIZE), b""):
+            digest.update(block)
+
     return {
         "url": url,
-        "final_url": getattr(response, "url", url),
+        "final_url": final_url,
         "file": str(destination),
         "bytes": byte_count,
         "sha256": digest.hexdigest(),
@@ -157,7 +213,10 @@ def extension_for_url(url: str, fallback: str = ".bin") -> str:
 
 def download_ib1000(manifest: dict[str, Any], bbox: dict[str, float], root: Path, report: dict[str, Any]) -> None:
     source = next(s for s in manifest["sources"] if s["id"] == "landsd_ib1000")
-    download_bbox = manifest.get("districtBboxWgs84", bbox)
+    # Download highest-resolution iB1000 only for the villa-to-town priority zone.
+    # Wider district overlays (traffic aids, cycle tracks and facilities) are
+    # queried and clipped against the full official Sai Kung District boundary.
+    download_bbox = manifest.get("priorityTownBboxWgs84", bbox)
     index_url = arcgis_envelope_query_url(source["service"], download_bbox)
     index_path = root / "raw" / "ib1000" / "sheet-index.json"
     payload, meta = download_json(index_url, index_path)
