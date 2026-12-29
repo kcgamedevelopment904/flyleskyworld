@@ -1,0 +1,38 @@
+name: Sai Kung official map source download
+
+on:
+  push:
+    branches:
+      - feat/sai-kung-official-map-foundation
+    paths:
+      - "data/sai-kung-official/**"
+      - "scripts/download-sai-kung-official-map.py"
+      - "tests/test_sai_kung_official_map_download.py"
+      - ".github/workflows/sai-kung-official-map.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  download-official-sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout isolated map-data branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test source downloader
+        run: python -m unittest tests.test_sai_kung_official_map_download
+      - name: Download official Sai Kung source layers
+        run: python scripts/download-sai-kung-official-map.py
+      - name: Upload raw map sources and download report
+        uses: actions/upload-artifact@v4
+        with:
+          name: sai-kung-official-map-raw
+          path: build/sai-kung-official/
+          if-no-files-found: error
+          retention-days: 7
