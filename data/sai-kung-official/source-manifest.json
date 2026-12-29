@@ -1,7 +1,7 @@
 {
   "project": "FLYLE",
   "layerPack": "sai-kung-official-map",
-  "status": "official_full_district_boundary_and_overlay_sources_verified_ib1000_geometry_pending",
+  "status": "official_transport_facility_layers_downloaded_and_clipped__ib1000_vector_base_pending",
   "coordinateReferenceSystem": {
     "source": "EPSG:2326",
     "game": "WGS84 local tangent plane around villa",
@@ -169,11 +169,17 @@
     }
   ],
   "integrity": {
-    "downloaded": false,
-    "cropped": false,
-    "geometriesValidated": false,
+    "downloaded": true,
+    "cropped": true,
+    "geometriesValidated": true,
     "integratedIntoProduction": false,
-    "note": "Only source records are verified. Do not mark any map layer as imported until source download, transformation, clipping and spatial validation pass."
+    "baseMap": {
+      "ib1000Downloaded": false,
+      "ib1000SheetIndexDownloaded": true,
+      "reason": "HK Map Service direct-download hosts currently fail TLS certificate validation in the hosted GitHub runner. No insecure TLS bypass was used."
+    },
+    "verifiedAt": "2026-12-29",
+    "sourceDataPackage": "GitHub Actions artifact from successful GIS build; separate downloadable package is provided in this conversation."
   },
   "protectedSystems": [
     "save_system",
