@@ -33,6 +33,18 @@ class SaiKungMapBuilderTests(unittest.TestCase):
         self.assertTrue(MODULE.point_in_scope(Point(114.27, 22.38), district, None))
         self.assertFalse(MODULE.point_in_scope(Point(114.1, 22.38), district, None))
 
+    def test_official_road_marking_semantics(self):
+        self.assertEqual(MODULE.road_marking_style("RM1001")["semantic_type"], "double_white_line")
+        self.assertEqual(MODULE.road_marking_style("RM1040")["semantic_type"], "double_yellow_line")
+        self.assertEqual(MODULE.road_marking_style("RM1003")["render_style"], "broken_solid_transition")
+        self.assertEqual(MODULE.road_marking_style("RM1104")["semantic_type"], "centre_line")
+        self.assertEqual(MODULE.road_marking_style("RM1109")["semantic_type"], "carriageway_edge_line")
+
+    def test_unknown_road_marking_code_is_not_guessed(self):
+        style = MODULE.road_marking_style("RM9999")
+        self.assertEqual(style["semantic_type"], "official_code_unmapped")
+        self.assertIsNone(style["display_color"])
+
 
 if __name__ == "__main__":
     unittest.main()
