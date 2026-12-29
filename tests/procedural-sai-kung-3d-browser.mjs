@@ -54,6 +54,14 @@ function validateGeometry(data,profile){
   assert.ok(data.placement.lowRise.placed>=18,profile+': too few low-rise buildings were safely placed');
   assert.ok(data.placement.midRise.placed>=12,profile+': too few mid-rise buildings were safely placed ('+data.placement.midRise.placed+' placed after '+data.placement.midRise.attempts+' attempts)');
   assert.ok(data.buildings.length>=31,profile+': building placement unexpectedly sparse');
+  assert.ok(data.shopRows.length>=6,profile+': too few continuous street-front shop rows ('+data.shopRows.length+')');
+  assert.ok(data.shopRows.reduce((sum,row)=>sum+row.shopBays,0)>=30,profile+': too few individual street-front shops');
+  for(const row of data.shopRows){
+    assert.equal(row.continuousFrontage,true,profile+': shopfront must be continuous');
+    assert.equal(row.sharedStructure,true,profile+': adjacent shops must share one connected building structure');
+    assert.ok(row.roadClearance>=3.15,profile+': shop row blocks pedestrian path or road clearance');
+    assert.ok(row.length>=28,profile+': shop row must have a meaningful continuous frontage');
+  }
   for(const b of data.buildings){
     assert.ok(b.roadClearance>=3.15,profile+': '+b.kind+' violates road/footpath clearance near '+b.nearestRoad+' ('+b.roadClearance.toFixed(2)+'m)');
   }
