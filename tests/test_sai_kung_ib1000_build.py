@@ -10,10 +10,30 @@ MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
 class IB1000BuilderTests(unittest.TestCase):
-    def test_has_twenty_unique_output_layers(self):
-        self.assertEqual(len(MODULE.LAYERS), 20)
+    def test_has_thirty_two_unique_output_layers(self):
+        self.assertEqual(len(MODULE.LAYERS), 32)
         names = [layer[2] for layer in MODULE.LAYERS]
         self.assertEqual(len(names), len(set(names)))
+
+    def test_selects_requested_sheets_and_rejects_missing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name in ("8-SW-11A", "8-SW-11B", "8-SW-12A"):
+                (root / f"{name}.gml").write_bytes(b"placeholder")
+            selected = MODULE.select_payloads(root, ["8-SW-11B", "8-SW-11A"])
+            self.assertEqual([p.stem for p in selected], ["8-SW-11A", "8-SW-11B"])
+            with self.assertRaisesRegex(RuntimeError, "8-SW-11C"):
+                MODULE.select_payloads(root, ["8-SW-11C"])
+
+    def test_contour_and_spot_height_use_official_z_values(self):
+        import geopandas as gpd
+        from shapely.geometry import LineString, Point
+        contours = gpd.GeoDataFrame({"CONTOURHEIGHT": [22.0]}, geometry=[LineString([(1, 2), (3, 4)])], crs="EPSG:2326")
+        converted = MODULE.assign_elevation_z(contours, "Contour")
+        self.assertEqual(list(converted.geometry.iloc[0].coords)[0][2], 22.0)
+        spots = gpd.GeoDataFrame({"HEIGHTVALUE": [18.5]}, geometry=[Point(1, 2)], crs="EPSG:2326")
+        converted_spots = MODULE.assign_elevation_z(spots, "SpotHeight")
+        self.assertEqual(converted_spots.geometry.iloc[0].z, 18.5)
 
     def test_projected_clip_is_positive_metric_rectangle(self):
         clip = MODULE.priority_clip({"west":114.255,"south":22.368,"east":114.290,"north":22.395})
