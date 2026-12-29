@@ -89,3 +89,55 @@ with check (bucket_id = 'flyle-private' and private.is_flyle_admin());
 -- insert into public.flyle_admin_profiles(user_id, role)
 -- values ('AUTH_USER_UUID', 'admin')
 -- on conflict (user_id) do update set role = 'admin';
+
+
+-- FLYLE version catalogue: separate from uploaded game files and protected by admin RLS.
+create table if not exists public.flyle_version_categories (
+  id uuid primary key default gen_random_uuid(),
+  category_key text not null unique,
+  name text not null unique,
+  sort_order integer not null default 100,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.flyle_versions (
+  id uuid primary key default gen_random_uuid(),
+  version_key text not null unique,
+  title text not null,
+  category_id uuid not null references public.flyle_version_categories(id) on delete restrict,
+  status text not null check (status in ('deployed','merged','open','closed_unmerged','research','prototype')),
+  runtime_scope text not null check (runtime_scope in ('production','prototype','infrastructure','documentation','database','research')),
+  summary text not null default '',
+  notes text,
+  github_repo text not null default 'kcgamedevelopment904/flyleskyworld',
+  pr_number integer,
+  pr_url text,
+  commit_sha text,
+  deployment_url text,
+  source_url text,
+  verified boolean not null default false,
+  is_current boolean not null default false,
+  release_date date,
+  sort_order integer not null default 1000,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  created_by uuid references auth.users(id)
+);
+create index if not exists flyle_versions_category_idx
+  on public.flyle_versions(category_id, sort_order, created_at desc);
+create index if not exists flyle_versions_status_idx
+  on public.flyle_versions(status, created_at desc);
+create index if not exists flyle_versions_pr_idx
+  on public.flyle_versions(pr_number) where pr_number is not null;
+alter table public.flyle_version_categories enable row level security;
+alter table public.flyle_versions enable row level security;
+create policy "flyle admins manage version categories"
+on public.flyle_version_categories for all to authenticated
+using (private.is_flyle_admin()) with check (private.is_flyle_admin());
+create policy "flyle admins manage versions"
+on public.flyle_versions for all to authenticated
+using (private.is_flyle_admin()) with check (private.is_flyle_admin());
+revoke all on public.flyle_version_categories from anon;
+revoke all on public.flyle_versions from anon;
+grant select, insert, update, delete on public.flyle_version_categories to authenticated;
+grant select, insert, update, delete on public.flyle_versions to authenticated;
