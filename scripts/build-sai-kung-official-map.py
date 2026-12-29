@@ -146,6 +146,74 @@ def write_feature_collection(path: Path, features: list[dict[str, Any]], bbox=No
     return path.stat().st_size
 
 
+ROAD_MARKING_STYLE_CATALOG = {
+    "RM1001": {
+        "semantic_type": "double_white_line",
+        "label_zh": "雙白線",
+        "render_style": "parallel_pair",
+        "display_color": "#F5F5F0",
+        "source": "Hong Kong Government traffic-engineering report identifies RM1001 as Double White Line.",
+        "source_url": "https://www.tpb.gov.hk/uploads/page/meetings/RNTPC/A_ST_1030/A_ST_1030_Appendix.pdf",
+    },
+    "RM1003": {
+        "semantic_type": "broken_to_solid_white_transition",
+        "label_zh": "虛白線轉虛實白線",
+        "render_style": "broken_solid_transition",
+        "display_color": "#F5F5F0",
+        "source": "Government district-council traffic works document labels RM1003 at a change from broken white to broken-solid white line.",
+        "source_url": "https://www.districtcouncils.gov.hk/yl/doc/2024_2027/tc/dc_meetings_doc/26365/DC_2024_3rd_29a.pdf",
+    },
+    "RM1040": {
+        "semantic_type": "double_yellow_line",
+        "label_zh": "雙黃線",
+        "render_style": "parallel_pair",
+        "display_color": "#FFD52A",
+        "source": "Transport Department Transport Planning & Design Manual, Volume 3, identifies RM1040 as Double Yellow Lines.",
+        "source_url": "https://www.td.gov.hk/filemanager/en/content_5055/V3_11_2025.pdf",
+    },
+    "RM1041": {
+        "semantic_type": "single_yellow_line",
+        "label_zh": "單黃線",
+        "render_style": "single_solid",
+        "display_color": "#FFD52A",
+        "source": "Government traffic-engineering drawing identifies RM1041 as Single Yellow Line.",
+        "source_url": "https://www.tpb.gov.hk/en/uploads/MPC/general/9-19_MainPaper.pdf",
+    },
+    "RM1104": {
+        "semantic_type": "centre_line",
+        "label_zh": "道路中心線",
+        "render_style": "source_center_line",
+        "display_color": "#F5F5F0",
+        "source": "Government traffic-impact report identifies RM1104 as a centre-line road marking.",
+        "source_url": "https://www.tpb.gov.hk/uploads/page/meetings/RNTPC/A_ST_1030/A_ST_1030_Appendix.pdf",
+    },
+    "RM1109": {
+        "semantic_type": "carriageway_edge_line",
+        "label_zh": "行車道邊線",
+        "render_style": "single_solid",
+        "display_color": "#F5F5F0",
+        "source": "Transport Department Transport Planning & Design Manual, Volume 3, refers to road marking 1109 as a continuous edge line.",
+        "source_url": "https://www.td.gov.hk/filemanager/en/content_5055/V3_11_2025.pdf",
+    },
+}
+
+
+def road_marking_style(line_type):
+    if not line_type:
+        return {
+            "semantic_type": "unclassified",
+            "label_zh": "未分類道路標線",
+            "render_style": "source_geometry",
+            "display_color": None,
+        }
+    return ROAD_MARKING_STYLE_CATALOG.get(line_type, {
+        "semantic_type": "official_code_unmapped",
+        "label_zh": "官方標線代碼 " + str(line_type),
+        "render_style": "source_geometry",
+        "display_color": None,
+    })
+
+
 def process_kmz(path: Path, out_path: Path, clip_geom, bbox_fallbacks=None):
     if not path.exists():
         return {"status": "missing", "features": 0, "bytes": 0, "types": {}}
@@ -186,23 +254,27 @@ def process_kmz(path: Path, out_path: Path, clip_geom, bbox_fallbacks=None):
                         if name and name != "NULL":
                             props["name"] = name
                         line_type = props.get("Line Type") or props.get("LineType") or props.get("LINETYPE")
-                        if line_type:
-                            types[line_type] = types.get(line_type, 0) + 1
                         feature_id = props.get("Feature ID") or props.get("FEATUREID") or props.get("OBJECTID")
+                        style = road_marking_style(line_type) if "RD_MARK" in path.name.upper() or "road_mark" in path.name.lower() else {}
                         for clipped in clipped_parts:
                             if clipped.is_empty:
                                 continue
+                            if line_type:
+                                types[line_type] = types.get(line_type, 0) + 1
+                            feature_properties = {
+                                "source_feature_id": feature_id,
+                                "line_type": line_type,
+                                "color_code": props.get("Color"),
+                                "relative_level": props.get("Relative level"),
+                                "last_update": props.get("Last Update Date"),
+                                "source_attributes": props,
+                            }
+                            if style:
+                                feature_properties.update(style)
                             features.append({
                                 "type": "Feature",
                                 "geometry": mapping(clipped),
-                                "properties": {
-                                    "source_feature_id": feature_id,
-                                    "line_type": line_type,
-                                    "color_code": props.get("Color"),
-                                    "relative_level": props.get("Relative level"),
-                                    "last_update": props.get("Last Update Date"),
-                                    "source_attributes": props,
-                                },
+                                "properties": feature_properties,
                             })
                     elem.clear()
         size = write_feature_collection(out_path, features)
@@ -370,6 +442,10 @@ def main():
         )
 
     report["sources"].update(process_facilities(district, fallback))
+    (OUT / "road-marking-style-catalog.json").write_text(
+        json.dumps(ROAD_MARKING_STYLE_CATALOG, ensure_ascii=False, indent=2) + "\\n",
+        encoding="utf-8",
+    )
 
     if not (RAW / "ib1000").exists() or not list((RAW / "ib1000").glob("*.gml")) and not list((RAW / "ib1000").glob("*.zip")):
         report["gaps"].append("LandsD iB1000 vector GML/FGDB geometry is missing; existing OSM building/road basemap has not been replaced.")
