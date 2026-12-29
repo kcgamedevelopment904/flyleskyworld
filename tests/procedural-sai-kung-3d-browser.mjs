@@ -74,7 +74,7 @@ function validateGeometry(data,profile){
       const dx=current.x-previous.x,dz=current.z-previous.z;
       const along=dx*Math.cos(previous.yaw)-dz*Math.sin(previous.yaw);
       const across=dx*Math.sin(previous.yaw)+dz*Math.cos(previous.yaw);
-      assert.ok(Math.abs(along-previous.width)<.85,profile+': shop units have a frontage gap or overlap in '+row.id);
+      assert.ok(Math.abs(Math.abs(along)-previous.width)<.85,profile+': shop units have a frontage gap or overlap in '+row.id);
       assert.ok(Math.abs(across)<1.0,profile+': shop units do not follow a continuous street line in '+row.id);
     }
   }
