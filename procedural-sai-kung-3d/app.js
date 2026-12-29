@@ -212,7 +212,7 @@ function shopRowIsSafe(street,side,t,length,depth){
   }
   return {x,z,tan,normal:normal.clone(),radius,roadClearance:minRoadClearance};
 }
-function createConnectedShopRow(street,side,t,length=30,depth=9.5,floors=5){
+function createConnectedShopRow(street,side,t,length=24,depth=8.5,floors=5){
   const safe=shopRowIsSafe(street,side,t,length,depth);
   if(!safe)return null;
   const storey=3.25,height=floors*storey;
@@ -279,7 +279,7 @@ function placeConnectedShopRows(){
     const street=streets.find(s=>s.name===name);if(!street)continue;
     for(let i=0;i<positions.length;i++){
       const side=((shopRows.length+i)%2===0)?-1:1;
-      createConnectedShopRow(street,side,positions[i],30,9.5,5);
+      createConnectedShopRow(street,side,positions[i],24,8.5,5);
       if(shopRows.length>=6)return {placed:shopRows.length};
     }
   }
@@ -312,8 +312,8 @@ function placeStreetBuildings(count,style){
 }
 const shopRowPlacement=placeConnectedShopRows();
 // Reserve the larger town-centre plots for mid-rise blocks first; low-rise buildings fill the remaining parcels.
-const midRisePlacement=placeStreetBuildings(20,1);
-const lowRisePlacement=placeStreetBuildings(26,0);
+const midRisePlacement=placeStreetBuildings(12,1);
+const lowRisePlacement=placeStreetBuildings(18,0);
 // Villa compound on the west end, with gate, terrace, glass frontage and garden.
 const villa=building(-150,112,17,13,8,1,0,'villa');villa.children[0].material=mat('#e0d5bd');const pool=new THREE.Mesh(new THREE.BoxGeometry(10,.35,5),new THREE.MeshStandardMaterial({color:'#4c9eae',metalness:.25,roughness:.2}));pool.position.set(-150,heightAt(-150,96)+.8,96);scene.add(pool);
 const trunkGeo=new THREE.CylinderGeometry(.22,.34,3,7),crownGeo=new THREE.IcosahedronGeometry(2.4,1);const trunkInstances=new THREE.InstancedMesh(trunkGeo,trunk,180),crownInstances=new THREE.InstancedMesh(crownGeo,leaf,180);const dummy=new THREE.Object3D();let treeCount=0;for(let i=0;i<180;i++){const x=(rnd()-.5)*400,z=(rnd()-.5)*300;let lateral=Infinity;for(const street of streets){for(let j=0;j<=24;j++){const p=street.curve.getPoint(j/24);lateral=Math.min(lateral,Math.hypot(x-p.x,z-p.z))}}if(lateral<13||z<-155)continue;const scale=.65+rnd()*.9,y=heightAt(x,z);dummy.position.set(x,y+1.5*scale,z);dummy.scale.setScalar(scale);dummy.updateMatrix();trunkInstances.setMatrixAt(treeCount,dummy.matrix);dummy.position.set(x,y+4*scale,z);dummy.scale.set(scale,1.25*scale,scale);dummy.updateMatrix();crownInstances.setMatrixAt(treeCount,dummy.matrix);treeCount++}trunkInstances.count=treeCount;crownInstances.count=treeCount;trunkInstances.castShadow=true;crownInstances.castShadow=true;scene.add(trunkInstances,crownInstances);
