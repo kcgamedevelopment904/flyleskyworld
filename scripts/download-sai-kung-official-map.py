@@ -12,6 +12,7 @@ import json
 import mimetypes
 import re
 import sys
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -64,15 +65,41 @@ def arcgis_envelope_query_url(service_url: str, bbox: dict[str, float]) -> str:
     return service_url.rstrip("/") + "/query?" + urllib.parse.urlencode(params)
 
 
+def candidate_urls(url: str) -> list[str]:
+    """Try official LandsD download host aliases without weakening TLS checks."""
+    parsed = urllib.parse.urlsplit(url)
+    hosts = [parsed.netloc]
+    if parsed.netloc == "open.hkmapservice.gov.hk":
+        hosts.extend(["www.hkmapservice.gov.hk", "hkmapservice.gov.hk"])
+    candidates = []
+    for host in hosts:
+        candidate = urllib.parse.urlunsplit(
+            (parsed.scheme, host, parsed.path, parsed.query, parsed.fragment)
+        )
+        if candidate not in candidates:
+            candidates.append(candidate)
+    return candidates
+
+
 def open_url(url: str):
-    request = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "*/*",
-        },
+    request_headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "*/*",
+    }
+    failures = []
+    context = ssl.create_default_context()
+    for candidate in candidate_urls(url):
+        request = urllib.request.Request(candidate, headers=request_headers)
+        try:
+            return urllib.request.urlopen(
+                request, timeout=TIMEOUT_SECONDS, context=context
+            )
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            failures.append(f"{urllib.parse.urlsplit(candidate).netloc}: {exc}")
+    raise RuntimeError(
+        "all official LandsD HTTPS download hosts failed certificate/network "
+        "validation; " + " | ".join(failures)
     )
-    return urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS)
 
 
 def download_file(url: str, destination: Path) -> dict[str, Any]:
@@ -99,6 +126,7 @@ def download_file(url: str, destination: Path) -> dict[str, Any]:
         raise RuntimeError(f"server returned HTML instead of source data: {url}")
     return {
         "url": url,
+        "final_url": getattr(response, "url", url),
         "file": str(destination),
         "bytes": byte_count,
         "sha256": digest.hexdigest(),
