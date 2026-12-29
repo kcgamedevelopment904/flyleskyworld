@@ -140,7 +140,7 @@ def download_json(url: str, destination: Path, *, params: dict[str, str] | None 
         final_url += ("&" if "?" in final_url else "?") + urllib.parse.urlencode(params)
     meta = download_file(final_url, destination)
     try:
-        data = json.loads(destination.read_text(encoding="utf-8-sig"))
+        data = json.loads(destination.read_text(encoding="utf-8-sig"), strict=False)
     except Exception as exc:
         destination.unlink(missing_ok=True)
         raise RuntimeError(f"invalid JSON from {final_url}: {exc}") from exc
@@ -271,7 +271,7 @@ def main() -> int:
                 meta = download_file(url, destination)
                 if destination.suffix == ".json":
                     try:
-                        json.loads(destination.read_text(encoding="utf-8-sig"))
+                        json.loads(destination.read_text(encoding="utf-8-sig"), strict=False)
                     except Exception as exc:
                         raise RuntimeError(f"invalid JSON source: {exc}") from exc
                 report["downloads"].append({"id": source_id, **meta})
