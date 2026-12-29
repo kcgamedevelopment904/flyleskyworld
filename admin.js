@@ -7,7 +7,10 @@ const BUCKET = "flyle-private";
 let supabase = null;
 let categories = [];
 let files = [];
+let versionCategories = [];
+let versions = [];
 let currentUser = null;
+let versionRealtimeChannel = null;
 
 function message(text, type = "") {
   notice.textContent = text;
@@ -58,7 +61,98 @@ function renderFiles() {
   const shown = files.filter(f => (!categoryId || f.category_id === categoryId) && f.name.toLocaleLowerCase().includes(q));
   $("file-list").innerHTML = shown.map(f => `<div class="file-row"><div class="file-info"><div class="file-name">${escapeHtml(f.name)}</div><div class="file-meta">${escapeHtml(f.flyle_file_categories?.name || "未分類")} · ${formatSize(f.size_bytes || 0)} · ${new Date(f.created_at).toLocaleString()}</div></div><div class="row-actions"><button data-download="${escapeHtml(f.id)}">下載</button><button class="danger" data-delete="${escapeHtml(f.id)}">刪除</button></div></div>`).join("") || '<p class="muted">找不到符合條件的檔案。</p>';
 }
-async function refresh() { await loadCategories(); await loadFiles(); }
+
+function safeExternalUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
+  } catch { return ""; }
+}
+const versionStatusLabels = {
+  deployed: "已部署", merged: "已合併", open: "開啟中／未合併",
+  closed_unmerged: "已關閉未合併", prototype: "原型", research: "研究資料"
+};
+const versionScopeLabels = {
+  production: "正式遊戲", prototype: "獨立原型", infrastructure: "基礎設施",
+  documentation: "文件", database: "資料庫", research: "研究"
+};
+async function loadVersionCategories() {
+  const { data, error } = await supabase.from("flyle_version_categories")
+    .select("id,category_key,name,sort_order").order("sort_order");
+  if (error) throw error;
+  versionCategories = data || [];
+  const options = versionCategories.map(c =>
+    `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join("");
+  $("version-category-filter").innerHTML = '<option value="">所有版本分類</option>' + options;
+  $("version-category").innerHTML = '<option value="">選擇分類</option>' + options;
+}
+async function loadVersions() {
+  const { data, error } = await supabase.from("flyle_versions")
+    .select("id,version_key,title,status,runtime_scope,summary,notes,github_repo,pr_number,pr_url,commit_sha,deployment_url,source_url,verified,is_current,release_date,sort_order,created_at,flyle_version_categories(name)")
+    .order("sort_order", {ascending:false});
+  if (error) throw error;
+  versions = data || [];
+  renderVersions();
+}
+function renderVersions() {
+  if (!$("version-list")) return;
+  const q = $("version-search").value.trim().toLocaleLowerCase();
+  const categoryId = $("version-category-filter").value;
+  const status = $("version-status-filter").value;
+  const shown = versions.filter(v =>
+    (!categoryId || versionCategories.find(c => c.name === v.flyle_version_categories?.name)?.id === categoryId) &&
+    (!status || v.status === status) &&
+    [v.version_key,v.title,v.summary,v.notes,String(v.pr_number || "")].join(" ").toLocaleLowerCase().includes(q)
+  ).sort((a,b) => Number(b.is_current) - Number(a.is_current) || (b.sort_order || 0) - (a.sort_order || 0));
+  const deployed = versions.filter(v => v.status === "deployed").length;
+  const merged = versions.filter(v => v.status === "merged").length;
+  const open = versions.filter(v => v.status === "open").length;
+  $("version-stats").innerHTML = [
+    ["版本總數", versions.length], ["已部署", deployed], ["已合併", merged], ["未合併／開啟中", open]
+  ].map(([label,count]) => `<div class="version-stat"><small>${label}</small><b>${count}</b></div>`).join("");
+  $("version-list").innerHTML = shown.map(v => {
+    const category = v.flyle_version_categories?.name || "未分類";
+    const statusLabel = versionStatusLabels[v.status] || v.status;
+    const scopeLabel = versionScopeLabels[v.runtime_scope] || v.runtime_scope;
+    const links = [];
+    const prUrl = safeExternalUrl(v.pr_url);
+    const deployUrl = safeExternalUrl(v.deployment_url);
+    const sourceUrl = safeExternalUrl(v.source_url);
+    if (prUrl) links.push(`<a href="${escapeHtml(prUrl)}" target="_blank" rel="noopener noreferrer">GitHub PR #${escapeHtml(v.pr_number || "")}</a>`);
+    if (deployUrl) links.push(`<a href="${escapeHtml(deployUrl)}" target="_blank" rel="noopener noreferrer">查看部署</a>`);
+    if (sourceUrl) links.push(`<a href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">資料來源</a>`);
+    if (v.commit_sha && /^[a-f0-9]{7,64}$/i.test(v.commit_sha)) {
+      const repoName = String(v.github_repo || "kcgamedevelopment904/flyleskyworld");
+      const commitUrl = safeExternalUrl(`https://github.com/${repoName}/commit/${v.commit_sha}`);
+      if (commitUrl) links.push(`<a href="${escapeHtml(commitUrl)}" target="_blank" rel="noopener noreferrer">Commit ${escapeHtml(v.commit_sha.slice(0,8))}</a>`);
+    }
+    const dateLabel = v.release_date ? new Date(v.release_date + "T00:00:00").toLocaleDateString() : "未發布";
+    return `<article class="version-card">
+      <div class="version-card-head"><div><div class="version-key">${escapeHtml(v.version_key)}</div><h3>${escapeHtml(v.title)} ${v.is_current ? '<span class="current-mark">目前正式版本</span>' : ""}</h3></div><span class="version-status status-${escapeHtml(v.status)}">${escapeHtml(statusLabel)}</span></div>
+      <div class="version-meta">${escapeHtml(category)} · ${escapeHtml(scopeLabel)} · ${escapeHtml(dateLabel)} ${v.verified ? "· 已完成指定驗證" : ""}</div>
+      <p>${escapeHtml(v.summary)}</p>
+      ${v.notes ? `<p class="version-notes">${escapeHtml(v.notes)}</p>` : ""}
+      ${links.length ? `<div class="version-links">${links.join("")}</div>` : ""}
+    </article>`;
+  }).join("") || '<p class="muted">找不到符合條件的版本紀錄。</p>';
+}
+async function subscribeVersionUpdates() {
+  if (!supabase) return;
+  if (versionRealtimeChannel) await supabase.removeChannel(versionRealtimeChannel);
+  versionRealtimeChannel = supabase.channel("flyle-version-catalog")
+    .on("postgres_changes", {event:"*",schema:"public",table:"flyle_versions"}, () => {
+      loadVersions().catch(err => message("版本即時更新失敗：" + err.message, "error"));
+    })
+    .on("postgres_changes", {event:"*",schema:"public",table:"flyle_version_categories"}, async () => {
+      try { await loadVersionCategories(); await loadVersions(); }
+      catch (err) { message("版本分類同步失敗：" + err.message, "error"); }
+    })
+    .subscribe();
+}
+
+async function refresh() {
+  await Promise.all([loadCategories(), loadFiles(), loadVersionCategories(), loadVersions()]);
+}
 async function startSession(session) {
   currentUser = session.user;
   if (!await isAdmin(currentUser.id)) {
@@ -70,7 +164,8 @@ async function startSession(session) {
   }
   showApp();
   await refresh();
-  message("已安全登入。檔案清單由私人資料庫載入。", "ok");
+  await subscribeVersionUpdates();
+  message("已安全登入。檔案及版本紀錄由 Supabase 私人資料庫載入，並已啟用即時同步。", "ok");
 }
 if (requireConfig()) {
   supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -94,6 +189,10 @@ $("login-form").addEventListener("submit", async e => {
   finally { button.disabled = false; $("password").value = ""; }
 });
 $("logout").addEventListener("click", async () => {
+  if (versionRealtimeChannel && supabase) {
+    await supabase.removeChannel(versionRealtimeChannel);
+    versionRealtimeChannel = null;
+  }
   if (supabase) await supabase.auth.signOut();
   currentUser = null; showLogin(); message("已登出。");
 });
@@ -103,6 +202,39 @@ document.querySelectorAll(".tab").forEach(btn => btn.addEventListener("click", (
 }));
 $("search").addEventListener("input", renderFiles);
 $("category-filter").addEventListener("change", renderFiles);
+$("version-search").addEventListener("input", renderVersions);
+$("version-category-filter").addEventListener("change", renderVersions);
+$("version-status-filter").addEventListener("change", renderVersions);
+$("version-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!supabase || !currentUser) return;
+  const versionKey = $("version-key").value.trim();
+  const title = $("version-title").value.trim();
+  const categoryId = $("version-category").value;
+  const summary = $("version-summary").value.trim();
+  const prUrl = $("version-pr-url").value.trim();
+  const commitSha = $("version-commit").value.trim();
+  if (!/^[A-Za-z0-9._-]{2,80}$/.test(versionKey)) {
+    message("版本識別碼只可使用英文字母、數字、點、底線及連字號。", "error"); return;
+  }
+  if (prUrl && !safeExternalUrl(prUrl)) { message("GitHub PR 連結格式不正確。", "error"); return; }
+  if (commitSha && !/^[a-f0-9]{7,64}$/i.test(commitSha)) { message("Commit SHA 格式不正確。", "error"); return; }
+  const button = e.currentTarget.querySelector("button[type=submit]");
+  button.disabled = true;
+  try {
+    const { error } = await supabase.from("flyle_versions").insert({
+      version_key: versionKey, title, category_id: categoryId,
+      status: $("version-status").value, runtime_scope: $("version-scope").value,
+      summary, pr_url: prUrl || null, commit_sha: commitSha || null,
+      created_by: currentUser.id, release_date: new Date().toISOString().slice(0,10)
+    });
+    if (error) throw error;
+    e.currentTarget.reset();
+    await loadVersions();
+    message("版本紀錄已儲存至 Supabase，其他已登入的管理頁面會即時同步。", "ok");
+  } catch (err) { message("新增版本紀錄失敗：" + err.message, "error"); }
+  finally { button.disabled = false; }
+});
 $("category-form").addEventListener("submit", async e => {
   e.preventDefault();
   const name = $("new-category").value.trim();
@@ -159,5 +291,11 @@ $("file-list").addEventListener("click", async e => {
   }
 });
 if (supabase) supabase.auth.onAuthStateChange(async (_event, session) => {
-  if (!session && currentUser) { currentUser = null; showLogin(); message("登入狀態已結束。"); }
+  if (!session && currentUser) {
+    if (versionRealtimeChannel) {
+      await supabase.removeChannel(versionRealtimeChannel);
+      versionRealtimeChannel = null;
+    }
+    currentUser = null; showLogin(); message("登入狀態已結束。");
+  }
 });
