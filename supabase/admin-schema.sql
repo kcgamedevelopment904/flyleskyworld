@@ -131,9 +131,11 @@ create index if not exists flyle_versions_pr_idx
   on public.flyle_versions(pr_number) where pr_number is not null;
 alter table public.flyle_version_categories enable row level security;
 alter table public.flyle_versions enable row level security;
+drop policy if exists "flyle admins manage version categories" on public.flyle_version_categories;
 create policy "flyle admins manage version categories"
 on public.flyle_version_categories for all to authenticated
 using (private.is_flyle_admin()) with check (private.is_flyle_admin());
+drop policy if exists "flyle admins manage versions" on public.flyle_versions;
 create policy "flyle admins manage versions"
 on public.flyle_versions for all to authenticated
 using (private.is_flyle_admin()) with check (private.is_flyle_admin());
@@ -141,3 +143,27 @@ revoke all on public.flyle_version_categories from anon;
 revoke all on public.flyle_versions from anon;
 grant select, insert, update, delete on public.flyle_version_categories to authenticated;
 grant select, insert, update, delete on public.flyle_versions to authenticated;
+
+insert into public.flyle_version_categories(category_key,name,sort_order) values
+ ('terrain','地形與高程',10),
+ ('buildings','建築與城市生成',20),
+ ('roads','道路與交通',30),
+ ('stability','載入穩定性與效能',40),
+ ('gis','官方 GIS 與地圖資料',50),
+ ('prototypes','引擎與技術原型',60),
+ ('admin','管理後台與資料庫',70),
+ ('architecture','程式架構與文件',80),
+ ('release','正式版本與部署',90)
+on conflict (category_key) do nothing;
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='flyle_version_categories') then
+      execute 'alter publication supabase_realtime add table public.flyle_version_categories';
+    end if;
+    if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='flyle_versions') then
+      execute 'alter publication supabase_realtime add table public.flyle_versions';
+    end if;
+  end if;
+end $$;
