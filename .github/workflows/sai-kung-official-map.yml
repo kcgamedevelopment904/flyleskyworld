@@ -7,6 +7,7 @@ on:
     paths:
       - "data/sai-kung-official/**"
       - "scripts/download-sai-kung-official-map.py"
+      - "scripts/build-sai-kung-official-map.py"
       - "tests/test_sai_kung_official_map_download.py"
       - ".github/workflows/sai-kung-official-map.yml"
   workflow_dispatch:
@@ -40,7 +41,21 @@ jobs:
       - name: Test source downloader
         run: python -m unittest discover -s tests -p "test_sai_kung_official_map_download.py"
       - name: Download official Sai Kung source layers
+        continue-on-error: true
         run: python scripts/download-sai-kung-official-map.py
+      - name: Build clipped official Sai Kung GIS layers
+        if: always()
+        run: |
+          python -m pip install --disable-pip-version-check shapely
+          python scripts/build-sai-kung-official-map.py
+      - name: Upload clipped GIS layers and data audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sai-kung-official-map-cropped
+          path: build/sai-kung-official/cropped/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload raw map sources and download report
         if: always()
         uses: actions/upload-artifact@v4
