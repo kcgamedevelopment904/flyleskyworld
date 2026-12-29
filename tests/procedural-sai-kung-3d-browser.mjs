@@ -66,8 +66,9 @@ function validateGeometry(data,profile){
 
 async function waitForScene(page,profile,errors,failedRequests){
   await page.goto(baseUrl,{waitUntil:'domcontentloaded',timeout:45000});
-  await page.waitForFunction(()=>window.__FLYLE_TEST__?.getState?.().renderedFrames>=3,{timeout:45000}).catch(error=>{
-    throw new Error(profile+': Three.js scene did not render three frames. '+JSON.stringify({title:documentTitle(page),errors,failedRequests})+' '+error.message);
+  await page.waitForFunction(()=>window.__FLYLE_TEST__?.getState?.().renderedFrames>=3,null,{timeout:45000}).catch(async error=>{
+    const title=await page.title().catch(()=>'title unavailable');
+    throw new Error(profile+': Three.js scene did not render three frames. '+JSON.stringify({title,errors,failedRequests})+' '+error.message);
   });
   const state=await page.evaluate(()=>({
     title:document.title,
@@ -93,7 +94,6 @@ async function waitForScene(page,profile,errors,failedRequests){
   assert.deepEqual(failedRequests,[],profile+': failed network requests');
   return state;
 }
-function documentTitle(page){return page.title().catch(()=>'(title unavailable)')}
 
 async function checkDesktop(){
   const browser=await chromium.launch({headless:true,args:['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']});
