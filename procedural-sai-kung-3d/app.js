@@ -238,7 +238,7 @@ function createConnectedShopRow(street,side,t,length=30,depth=11,floors=5){
       new THREE.MeshStandardMaterial({map:shopSignTexture(shopTypes[(shopRows.length*5+bay)%shopTypes.length],shopSignPalette[(shopRows.length*5+bay)%shopSignPalette.length]),roughness:.7})
     );
     sign.position.set(centre,2.92,front+.055);group.add(sign);
-    const awning=new THREE.Mesh(new THREE.BoxGeometry(bayWidth-.22,.18,.72),awnningMats[(shopRows.length*5+bay)%awnningMats.length]);
+    const awning=new THREE.Mesh(new THREE.BoxGeometry(bayWidth-.22,.18,.72),awningMats[(shopRows.length*5+bay)%awningMats.length]);
     awning.position.set(centre,2.48,front+.32);awning.castShadow=true;group.add(awning);
     const leftGlass=new THREE.Mesh(new THREE.PlaneGeometry(bayWidth*.48,1.85),glassShop);
     leftGlass.position.set(centre-bayWidth*.245,1.35,front+.06);group.add(leftGlass);
