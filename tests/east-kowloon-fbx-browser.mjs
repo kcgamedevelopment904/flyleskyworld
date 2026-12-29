@@ -164,11 +164,23 @@ async function runProfile(profile,browserType,contextOptions,screenshotName){
   try{
     const context=await browser.newContext(contextOptions);
     const page=await context.newPage();
-    const errors=[],failedRequests=[];
+    const errors=[],failedRequests=[],consoleErrors=[],httpFailures=[];
     page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',message=>{if(message.type()==='error')consoleErrors.push(message.text());});
     page.on('requestfailed',r=>failedRequests.push(r.url()+' '+(r.failure()?.errorText||'')));
+    page.on('response',response=>{if(response.status()>=400)httpFailures.push(response.status()+' '+response.url());});
     await page.goto(baseUrl,{waitUntil:'domcontentloaded',timeout:45000});
-    await page.waitForFunction(()=>window.__FBX_TEST__?.result?.state==='loaded'&&window.__FBX_TEST__.frames>=3,null,{timeout:120000});
+    try{
+      await page.waitForFunction(()=>window.__FBX_TEST__?.result?.state==='loaded'&&window.__FBX_TEST__.frames>=3,null,{timeout:120000});
+    }catch(error){
+      const snapshot=await page.evaluate(()=>({
+        status:document.querySelector('#status')?.textContent,
+        readyState:document.readyState,
+        test:window.__FBX_TEST__||null,
+        fbxError:window.__FBX_ERROR__||null
+      })).catch(e=>({snapshotError:e.message}));
+      throw new Error(profile+': FBX scene did not reach rendered state. '+JSON.stringify({snapshot,errors,consoleErrors,httpFailures,failedRequests})+' '+error.message);
+    }
     const data=await page.evaluate(()=>({
       ...window.__FBX_TEST__.result,
       render:window.__FBX_TEST__.getRenderState(),
