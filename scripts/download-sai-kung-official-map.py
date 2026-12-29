@@ -218,17 +218,17 @@ def main() -> int:
     try:
         download_ib1000(manifest, bbox, root, report)
     except Exception as exc:
+        # Keep downloading independent official layers so a single LandsD host
+        # issue does not discard the rest of the government map package.
         report["errors"].append({"id": "landsd_ib1000", "error": str(exc)})
-        report["status"] = "failed"
-        (root / "download-report.json").write_text(
-            json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
-        print(json.dumps(report, ensure_ascii=False, indent=2))
-        return 1
+        report["warnings"].append({
+            "id": "landsd_ib1000",
+            "message": "Official iB1000 sheet index was obtained, but GML geometry download has not completed."
+        })
 
     for source in manifest["sources"]:
         source_id = source["id"]
-        if source_id == "landsd_ib1000":
+        if source_id in {"landsd_ib1000", "td_road_network_v2"}:
             continue
         try:
             if source_id == "hkpf_police_stations":
@@ -249,6 +249,13 @@ def main() -> int:
                     "resultRecordCount": "5000",
                     "f": "json",
                 })
+                report["downloads"].append({"id": source_id, **meta})
+                continue
+
+            if source_id == "td_metered_parking_spaces":
+                url = source["url"]
+                destination = root / "raw" / source_id / "metered-parking-spaces.csv"
+                meta = download_file(url, destination)
                 report["downloads"].append({"id": source_id, **meta})
                 continue
 
@@ -277,7 +284,7 @@ def main() -> int:
             else:
                 report["warnings"].append(entry)
 
-    report["status"] = "passed" if not report["errors"] else "failed"
+    report["status"] = "passed" if not report["errors"] else "partial"
     report_path = root / "download-report.json"
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
