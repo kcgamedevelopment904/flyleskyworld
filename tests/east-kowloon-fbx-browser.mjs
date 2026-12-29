@@ -95,6 +95,8 @@ const waitForLoad=async()=>{
       const width=bounds.max[0]-bounds.min[0];
       const height=bounds.max[1]-bounds.min[1];
       const depth=bounds.max[2]-bounds.min[2];
+      const anchorAlignment=state.diagnostics.anchorAlignment;
+      if(!anchorAlignment||anchorAlignment.verticalError>0.05) throw new Error('Kai Tak Cruise Terminal must sit on the live terrain surface.');
       const anchorChunkX=Math.floor(anchorWorld.x/800);
       const anchorChunkZ=Math.floor(anchorWorld.z/800);
       const overlappingChunk=region.shouldReplaceChunk(anchorChunkX,anchorChunkZ);
@@ -116,7 +118,8 @@ const waitForLoad=async()=>{
         materials:activeStatus.diagnostics.materials,
         chunks:activeStatus.diagnostics.chunks,
         landmarks:activeStatus.diagnostics.landmarks,
-        overlappingChunk
+        overlappingChunk,
+        anchorAlignment
       };
       window.__FBX_TEST__={result,frames,getRenderState:()=>({drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles}),pageWidth:document.documentElement.scrollWidth,viewportWidth:document.documentElement.clientWidth};
       label.textContent='East Kowloon FBX loaded and streaming checks passed\n'+JSON.stringify(result,null,2);
