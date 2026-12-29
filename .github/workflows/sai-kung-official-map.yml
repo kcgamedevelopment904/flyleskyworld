@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   download-official-sources:
@@ -88,7 +88,31 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check geopandas pyogrio shapely pyproj
           python -m unittest discover -s tests -p "test_sai_kung_ib1000_build.py"
-          python scripts/build-sai-kung-ib1000.py --source-dir build/sai-kung-official/raw/ib1000 --manifest data/sai-kung-official/source-manifest.json --output build/sai-kung-official/ib1000-cropped --sheets 8-SW-11A,8-SW-11B,8-SW-11C,8-SW-11D
+          python scripts/build-sai-kung-ib1000.py --source-dir build/sai-kung-official/raw/ib1000 --manifest data/sai-kung-official/source-manifest.json --output build/sai-kung-official/ib1000-cropped --sheets ""
+      - name: Publish verified static vector data to the isolated branch
+        if: success()
+        run: |
+          set -euo pipefail
+          mkdir -p assets/sai-kung-official/ib1000/layers assets/sai-kung-official/transport-department
+          cp build/sai-kung-official/ib1000-cropped/layers/*.geojson assets/sai-kung-official/ib1000/layers/
+          cp build/sai-kung-official/ib1000-cropped/ib1000-build-report.json assets/sai-kung-official/ib1000/
+          cp build/sai-kung-official/cropped/road-markings.geojson assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/cropped/road-marking-representation.geojson assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/cropped/road-marking-style-catalog.json assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/cropped/railings.geojson assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/cropped/crossings.geojson assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/cropped/yellow-box.geojson assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/cropped/cycle-tracks.geojson assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/cropped/map-build-report.json assets/sai-kung-official/transport-department/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/sai-kung-official/
+          if git diff --cached --quiet; then
+            echo "Official map assets are unchanged."
+          else
+            git commit -m "Publish verified Sai Kung official map assets"
+            git push origin HEAD:feat/sai-kung-official-map-foundation
+          fi
       - name: Upload clipped GIS layers and data audit
         if: always()
         uses: actions/upload-artifact@v4
