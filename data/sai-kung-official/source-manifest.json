@@ -1,7 +1,7 @@
 {
   "project": "FLYLE",
   "layerPack": "sai-kung-official-map",
-  "status": "sources_verified_download_and_ingestion_pending",
+  "status": "official_full_district_boundary_and_overlay_sources_verified_ib1000_geometry_pending",
   "coordinateReferenceSystem": {
     "source": "EPSG:2326",
     "game": "WGS84 local tangent plane around villa",
@@ -183,5 +183,17 @@
     "audio",
     "spawn",
     "villa_coordinates"
-  ]
+  ],
+  "districtBboxWgs84": {
+    "west": 114.2211204527,
+    "south": 22.1484582588,
+    "east": 114.5024689878,
+    "north": 22.4662263001
+  },
+  "priorityTownBboxWgs84": {
+    "west": 114.255,
+    "south": 22.368,
+    "east": 114.29,
+    "north": 22.395
+  }
 }
