@@ -52,8 +52,16 @@ function validateGeometry(data,profile){
     }
   }
   assert.ok(data.placement.lowRise.placed>=18,profile+': too few low-rise buildings were safely placed');
-  assert.ok(data.placement.midRise.placed>=12,profile+': too few mid-rise buildings were safely placed ('+data.placement.midRise.placed+' placed after '+data.placement.midRise.attempts+' attempts)');
+  assert.ok(data.placement.midRise.placed>=12,profile+': too few mid-rise buildings were safely placed ('+data.placement.midRise.placed+' placed after '+data.placement.midRise.attempts+' attempts; shopRows='+data.shopRows.length+', individualShops='+data.shopRows.reduce((sum,row)=>sum+row.shopBays,0)+')');
   assert.ok(data.buildings.length>=31,profile+': building placement unexpectedly sparse');
+  assert.ok(data.shopRows.length>=6,profile+': too few continuous street-front shop rows ('+data.shopRows.length+')');
+  assert.ok(data.shopRows.reduce((sum,row)=>sum+row.shopBays,0)>=30,profile+': too few individual street-front shops');
+  for(const row of data.shopRows){
+    assert.equal(row.continuousFrontage,true,profile+': shopfront must be continuous');
+    assert.equal(row.sharedStructure,true,profile+': adjacent shops must share one connected building structure');
+    assert.ok(row.roadClearance>=3.15,profile+': shop row blocks pedestrian path or road clearance');
+    assert.ok(row.length>=24,profile+': five-shop continuous frontage must span at least 24m');
+  }
   for(const b of data.buildings){
     assert.ok(b.roadClearance>=3.15,profile+': '+b.kind+' violates road/footpath clearance near '+b.nearestRoad+' ('+b.roadClearance.toFixed(2)+'m)');
   }
@@ -80,6 +88,7 @@ async function waitForScene(page,profile,errors,failedRequests){
       roads:window.__FLYLE_TEST__.roads,
       intersections:window.__FLYLE_TEST__.intersections,
       buildings:window.__FLYLE_TEST__.buildings,
+      shopRows:window.__FLYLE_TEST__.shopRows,
       placement:window.__FLYLE_TEST__.placement
     }
   }));
