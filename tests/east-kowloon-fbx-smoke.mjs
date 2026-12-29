@@ -15,6 +15,8 @@ assert.match(engine,/get eastKowloonFbx\(\) \{ return eastKowloonFbxRegion\.stat
 assert.match(region,/new URL\(config\.assetPath, import\.meta\.url\)\.href/,'FBX URL is resolved relative to the module');
 assert.match(region,/object\.scale\.setScalar\(config\.normalizedRootScale\)/,'FBX unit transform is normalized');
 assert.match(region,/anchorName: 'Landmark_01_KaiTak_CruiseTerminal'/,'FBX has an explicit geographic anchor');
+assert.match(region,/anchorGroundY - anchorBox\.min\.y/,'FBX terminal base is aligned to live DEM ground, not placed at sea-level centre');
+assert.match(region,/anchorVerticalError > 0\.05/,'FBX checks vertical anchor alignment');
 assert.match(region,/preloadRadiusMeters: 7000/,'asset is lazy-loaded near East Kowloon');
 assert.match(region,/getTerrainMesh\(\).*visible = visible/s,'base terrain visibility is restored when leaving the region');
 assert.match(html,/three\/addons\//,'official page import map resolves Three.js addons');
