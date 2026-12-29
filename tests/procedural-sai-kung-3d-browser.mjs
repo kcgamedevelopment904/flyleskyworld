@@ -87,6 +87,10 @@ async function waitForScene(page,profile,errors,failedRequests){
   assert.ok(state.canvasRect.width>=320&&state.canvasRect.height>=300,profile+': 3D canvas is too small');
   assert.ok(state.diagnostics.drawCalls>0,profile+': renderer has no draw calls');
   assert.ok(state.diagnostics.triangles>1000,profile+': scene is not drawing meaningful 3D geometry');
+  assert.ok(state.diagnostics.ribbonSurfaces>=50,profile+': road and footpath surface meshes are missing');
+  assert.ok(state.diagnostics.ribbonUpwardRatio>.97,profile+': road/footpath mesh normals face down instead of up ('+state.diagnostics.ribbonUpwardRatio.toFixed(3)+')');
+  assert.equal(state.diagnostics.junctionPads,9,profile+': asphalt junction pads are missing');
+  assert.ok(state.diagnostics.junctionUpwardRatio>.97,profile+': junction asphalt normals face down instead of up ('+state.diagnostics.junctionUpwardRatio.toFixed(3)+')');
   assert.ok(state.diagnostics.canvasWidth>0&&state.diagnostics.canvasHeight>0,profile+': drawing buffer has no size');
   assert.match(state.status,/自製 3D 場景已建立/,profile+': scene did not report ready');
   const diagnosticName=profile.startsWith('Desktop')?'desktop-chromium-diagnostic.png':'ipad-webkit-diagnostic.png';
