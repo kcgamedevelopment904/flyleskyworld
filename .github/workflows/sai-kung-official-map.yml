@@ -39,6 +39,12 @@ jobs:
               except Exception as exc:
                   print(host, "TLS_ERROR", repr(exc))
           PY
+          echo "=== DNS ==="
+          getent ahosts open.hkmapservice.gov.hk || true
+          echo "=== OpenSSL verified certificate chain ==="
+          timeout 20 openssl s_client -connect open.hkmapservice.gov.hk:443 -servername open.hkmapservice.gov.hk -showcerts -verify_return_error </dev/null 2>&1 | sed -n '1,180p' || true
+          echo "=== Certificate issuer and AIA (diagnostic only) ==="
+          timeout 20 openssl s_client -connect open.hkmapservice.gov.hk:443 -servername open.hkmapservice.gov.hk -showcerts </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext authorityInfoAccess 2>&1 || true
       - name: Test source downloader
         run: python -m unittest discover -s tests -p "test_sai_kung_official_map_download.py"
       - name: Download official Sai Kung source layers
