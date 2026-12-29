@@ -78,19 +78,28 @@ def read_kml_coords(text: str):
     return points
 
 
-def placemark_geometry(pm):
+def coords_overlap(points, bounds):
+    if not points or bounds is None:
+        return True
+    x_min, y_min, x_max, y_max = bounds
+    xs = [point[0] for point in points]
+    ys = [point[1] for point in points]
+    return not (max(xs) < x_min or min(xs) > x_max or max(ys) < y_min or min(ys) > y_max)
+
+
+def placemark_geometry(pm, bounds=None):
     geoms = []
     for node in pm.iter():
         kind = node.tag.split("}")[-1]
         if kind == "Point":
             coords_node = node.find(".//" + KML_NS + "coordinates")
             pts = read_kml_coords(coords_node.text if coords_node is not None else "")
-            if pts:
+            if pts and coords_overlap(pts, bounds):
                 geoms.append(Point(pts[0]))
         elif kind == "LineString":
             coords_node = node.find(KML_NS + "coordinates")
             pts = read_kml_coords(coords_node.text if coords_node is not None else "")
-            if len(pts) >= 2:
+            if len(pts) >= 2 and coords_overlap(pts, bounds):
                 geoms.append(LineString(pts))
         elif kind == "Polygon":
             outer = node.find(".//" + KML_NS + "outerBoundaryIs/" + KML_NS + "LinearRing/" + KML_NS + "coordinates")
@@ -102,7 +111,7 @@ def placemark_geometry(pm):
                 pts = read_kml_coords(inner.text or "")
                 if len(pts) >= 4:
                     holes.append(pts)
-            if len(shell) >= 4:
+            if len(shell) >= 4 and coords_overlap(shell, bounds):
                 poly = Polygon(shell, holes)
                 if not poly.is_valid:
                     poly = poly.buffer(0)
@@ -139,6 +148,15 @@ def write_feature_collection(path: Path, features: list[dict[str, Any]], bbox=No
 def process_kmz(path: Path, out_path: Path, clip_geom, bbox_fallbacks=None):
     if not path.exists():
         return {"status": "missing", "features": 0, "bytes": 0, "types": {}}
+    if out_path.exists() and out_path.stat().st_size > 256:
+        cached = json.loads(out_path.read_text(encoding="utf-8"))
+        cached_features = cached.get("features", [])
+        cached_types = {}
+        for feature in cached_features:
+            kind = (feature.get("properties") or {}).get("line_type")
+            if kind:
+                cached_types[kind] = cached_types.get(kind, 0) + 1
+        return {"status": "cached", "features": len(cached_features), "bytes": out_path.stat().st_size, "types": dict(sorted(cached_types.items()))}
     with zipfile.ZipFile(path) as archive:
         kml_name = next((n for n in archive.namelist() if n.lower().endswith(".kml")), None)
         if not kml_name:
@@ -151,7 +169,7 @@ def process_kmz(path: Path, out_path: Path, clip_geom, bbox_fallbacks=None):
             for _, elem in context:
                 if elem.tag == KML_NS + "Placemark":
                     total_in += 1
-                    geom = placemark_geometry(elem)
+                    geom = placemark_geometry(elem, clip_geom.bounds if clip_geom is not None else None)
                     if geom is not None and not geom.is_empty:
                         clipped_parts = []
                         if clip_geom is not None:
