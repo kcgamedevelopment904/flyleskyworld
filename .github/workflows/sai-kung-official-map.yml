@@ -27,8 +27,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Diagnose official LandsD HTTPS endpoints
+      - name: Diagnose official LandsD HTTPS endpoints and validate Hongkong Post CA chain
         run: |
+          set -euo pipefail
           python - <<'PY'
           import ssl, urllib.request
           for host in ("open.hkmapservice.gov.hk", "www.hkmapservice.gov.hk", "hkmapservice.gov.hk"):
@@ -41,10 +42,34 @@ jobs:
           PY
           echo "=== DNS ==="
           getent ahosts open.hkmapservice.gov.hk || true
-          echo "=== OpenSSL verified certificate chain ==="
-          timeout 20 openssl s_client -connect open.hkmapservice.gov.hk:443 -servername open.hkmapservice.gov.hk -showcerts -verify_return_error </dev/null 2>&1 | sed -n '1,180p' || true
-          echo "=== Certificate issuer and AIA (diagnostic only) ==="
-          timeout 20 openssl s_client -connect open.hkmapservice.gov.hk:443 -servername open.hkmapservice.gov.hk -showcerts </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext authorityInfoAccess 2>&1 || true
+          echo "=== Server leaf certificate issuer ==="
+          timeout 20 openssl s_client -connect open.hkmapservice.gov.hk:443 -servername open.hkmapservice.gov.hk -showcerts </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext authorityInfoAccess
+          mkdir -p /tmp/hkpca
+          echo "=== Download current intermediate and root from the official Hongkong Post e-Cert HTTPS site ==="
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 30 https://www1.ecert.gov.hk/root/ecert_ssl_ca_3-17_pem.crt -o /tmp/hkpca/intermediate.crt
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 30 https://www1.ecert.gov.hk/root/root_ca_3_pem.crt -o /tmp/hkpca/root.crt
+          echo "=== Pin current intermediate certificate (2025 reissue; SHA-256 from official HKPCA WebTrust report) ==="
+          intermediate_actual="$(openssl x509 -in /tmp/hkpca/intermediate.crt -noout -fingerprint -sha256 | sed 's/.*=//;s/://g' | tr '[:lower:]' '[:upper:]')"
+          intermediate_expected="CB730C3A5FE958B8BDC5B363892C9F530B33F98A43CE3C2578FCE096B4AE233C"
+          test "$intermediate_actual" = "$intermediate_expected"
+          openssl x509 -in /tmp/hkpca/intermediate.crt -noout -subject -issuer -dates
+          echo "=== Pin Hongkong Post Root CA 3 ==="
+          root_actual="$(openssl x509 -in /tmp/hkpca/root.crt -noout -fingerprint -sha256 | sed 's/.*=//;s/://g' | tr '[:lower:]' '[:upper:]')"
+          root_expected="5A2FC03F0C83B090BBFA40604B0988446C7636183DF9846E17101A447FB8EFD6"
+          test "$root_actual" = "$root_expected"
+          openssl x509 -in /tmp/hkpca/root.crt -noout -subject -issuer -dates
+          echo "=== Verify intermediate is signed by pinned Root CA 3 ==="
+          openssl verify -CAfile /tmp/hkpca/root.crt /tmp/hkpca/intermediate.crt
+          cat /tmp/hkpca/root.crt /tmp/hkpca/intermediate.crt > /tmp/hkpca/ca-bundle.pem
+          echo "=== Verify the official HK Map Service TLS endpoint with the pinned CA chain ==="
+          timeout 25 openssl s_client -connect open.hkmapservice.gov.hk:443 -servername open.hkmapservice.gov.hk -CAfile /tmp/hkpca/ca-bundle.pem -verify_return_error -verify_hostname open.hkmapservice.gov.hk </dev/null 2>&1 | tail -n 18
+          python - <<'PY'
+          import ssl, urllib.request
+          ctx = ssl.create_default_context()
+          ctx.load_verify_locations(cafile="/tmp/hkpca/ca-bundle.pem")
+          with urllib.request.urlopen("https://open.hkmapservice.gov.hk/", timeout=20, context=ctx) as response:
+              print("PINNED_CA_PYTHON_TLS_OK", response.status, response.geturl())
+          PY
       - name: Test source downloader
         run: python -m unittest discover -s tests -p "test_sai_kung_official_map_download.py"
       - name: Download official Sai Kung source layers
