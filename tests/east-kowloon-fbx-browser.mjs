@@ -70,7 +70,7 @@ const region=createEastKowloonFbxRegion({
   getTerrainMesh:()=>terrain,
   getOcean:()=>ocean,
   isTouch:matchMedia('(pointer:coarse)').matches,
-  onStatus:(s)=>{label.textContent='東九龍 FBX：'+s.state+'\n'+JSON.stringify(s.diagnostics||s.error||{},null,2);}
+  onStatus:(s)=>{label.textContent='東九龍 FBX：'+s.state+'\\n'+JSON.stringify(s.diagnostics||s.error||{},null,2);}
 });
 
 const camera=new THREE.PerspectiveCamera(48,window.innerWidth/window.innerHeight,.1,30000);
@@ -122,7 +122,7 @@ const waitForLoad=async()=>{
         anchorAlignment
       };
       window.__FBX_TEST__={result,frames,getRenderState:()=>({drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles}),pageWidth:document.documentElement.scrollWidth,viewportWidth:document.documentElement.clientWidth};
-      label.textContent='East Kowloon FBX loaded and streaming checks passed\n'+JSON.stringify(result,null,2);
+      label.textContent='East Kowloon FBX loaded and streaming checks passed\\n'+JSON.stringify(result,null,2);
       return;
     }
     if(state.state==='failed') throw new Error('FBX region loader failed: '+state.error);
