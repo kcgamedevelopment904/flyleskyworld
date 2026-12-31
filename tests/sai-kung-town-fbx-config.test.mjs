@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
-import { SAI_KUNG_TOWN_FBX_DEFAULTS, validateSaiKungTownTransform } from '../src/sai-kung-town-fbx-config.js';
+import {
+  SAI_KUNG_TOWN_FBX_DEFAULTS,
+  SAI_KUNG_TOWN_FBX_REGISTRATION,
+  validateSaiKungTownTransform
+} from '../src/sai-kung-town-fbx-config.js';
 
 assert.equal(SAI_KUNG_TOWN_FBX_DEFAULTS.replaceBaseChunks, false, 'base-game chunks remain visible by default');
+assert.equal(SAI_KUNG_TOWN_FBX_REGISTRATION.approved, false, 'unverified production registration is blocked');
+assert.equal(SAI_KUNG_TOWN_FBX_REGISTRATION.anchorWgs84, null, 'do not invent a production anchor');
+assert.equal(validateSaiKungTownTransform(SAI_KUNG_TOWN_FBX_REGISTRATION).valid, false, 'current production fit must not load');
+
 assert.equal(validateSaiKungTownTransform(null).valid, false, 'missing registration is rejected');
 assert.equal(validateSaiKungTownTransform({ approved: true }).valid, false, 'incomplete registration is rejected');
 const good = {
