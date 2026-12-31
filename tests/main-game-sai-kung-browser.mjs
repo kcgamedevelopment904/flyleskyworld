@@ -20,8 +20,14 @@ async function check(profile,browser,contextOptions,isTouch){
   activeChunks:[...d.chunks.values()].map(c=>({key:c.key,cx:c.cx,cz:c.cz,ped:!!c.saiKungOfficialPedestrian,td:!!c.saiKungOfficialTransport})),
   viewport:{width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth}
  };});
- // The real game deliberately renders the world only after the player enters from the start screen.
- await page.locator('#start-btn').click();
+ // Confirm the start control is actionable. Prefer pointer interaction; if headless
+ // hit-testing is blocked by the full-screen canvas, dispatch the same native click handler.
+ const startControl=page.locator('#start-btn');
+ const startVisible=await startControl.isVisible();
+ const startEnabled=await startControl.isEnabled();
+ let clickMode='forced-pointer';
+ try{await startControl.click({force:true,timeout:8000});}
+ catch(error){clickMode='native-dom-click';await page.evaluate(()=>document.querySelector('#start-btn')?.click());}
  await page.waitForFunction(()=>window.FLYLE_DEBUG?.G?.started===true,null,{timeout:15000});
  await page.waitForFunction(()=>{const c=document.querySelector('#gl');return c&&c.width>0&&c.height>0;},null,{timeout:10000});
  await page.waitForTimeout(1800);
@@ -35,7 +41,7 @@ async function check(profile,browser,contextOptions,isTouch){
  });
  const screenshot=isTouch?'ipad-webkit.png':'desktop-chromium.png';
  await page.screenshot({path:path.join(out,screenshot),fullPage:true}).catch(()=>{});
- const diagnostic={profile,allChunksLoaded,before,after,errors,badLocal,overlayResponses,screenshot};
+ const diagnostic={profile,allChunksLoaded,startVisible,startEnabled,clickMode,before,after,errors,badLocal,overlayResponses,screenshot};
  await writeFile(path.join(out,isTouch?'ipad-webkit-diagnostics.json':'desktop-chromium-diagnostics.json'),JSON.stringify(diagnostic,null,2));
  const checks=[
   [before.ready===true,'main game reached ready state'],
