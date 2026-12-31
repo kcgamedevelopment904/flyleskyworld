@@ -11,6 +11,8 @@ import { buildSaiKungSidewalks, saiKungLandmarksForChunk, buildSaiKungWindowPlac
 import { buildSaiKungPedestrianGroup } from './src/sai-kung-pedestrian.js';
 import { buildSaiKungOfficialTransportGroup } from './src/sai-kung-official-transport.js';
 import { createEastKowloonFbxRegion } from './src/east-kowloon-fbx.js';
+import { createSaiKungTownFbxRegion } from './src/sai-kung-town-fbx.js';
+import { SAI_KUNG_TOWN_FBX_DEFAULTS, SAI_KUNG_TOWN_FBX_REGISTRATION } from './src/sai-kung-town-fbx-config.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -632,6 +634,27 @@ const eastKowloonFbxRegion = createEastKowloonFbxRegion({
   onStatus: (status) => {
     if (status.state === 'loaded') toast('<b>東九龍 3D 城市場景已載入</b><br>啟德、九龍灣及觀塘區域模型已接通。', 'good');
     if (status.state === 'failed') toast('⚠️ 東九龍 FBX 載入失敗，已保留原有地圖。', 'warn');
+  }
+});
+
+// Sai Kung town FBX is integrated into the same Three.js streaming lifecycle.
+// Its official-control registration is intentionally blocked until the measured
+// multi-point residual is <= 3 m. Base-game terrain/buildings and the separate
+// 西貢海灣別墅 remain visible and authoritative while registration is pending.
+const saiKungTownFbxRegion = createSaiKungTownFbxRegion({
+  scene,
+  toWorld: (lat, lon) => proj.toWorld(lat, lon),
+  terrainHeight,
+  assetUrl: new URL('./assets/sai-kung-town/3.0.fbx', import.meta.url).href,
+  getVillaGroup: () => villaGroup,
+  getVillaSpawn: () => villaSpawn,
+  isTouch: G.touch,
+  registration: SAI_KUNG_TOWN_FBX_REGISTRATION,
+  settings: { ...SAI_KUNG_TOWN_FBX_DEFAULTS, replaceBaseChunks: false },
+  onStatus: (status) => {
+    if (status.phase === 'loaded') toast('西貢市中心 FBX 場景已載入（測試區）。', 'good');
+    if (status.phase === 'blocked-georeference') console.info('[FLYLE Sai Kung FBX] awaiting verified official control fit:', status.registrationReason);
+    if (status.phase === 'failed') toast('⚠️ 西貢市中心 FBX 測試模型載入失敗，已保留原有地圖與別墅。', 'warn');
   }
 });
 
@@ -1625,8 +1648,10 @@ function updateChunks(dt, force = false) {
   if (!playerCar) return;
   const focus = G.onFoot && typeof walker !== 'undefined' && walker ? walker.position : playerCar.pos;
   eastKowloonFbxRegion.update(focus);
+  saiKungTownFbxRegion.update(focus);
   for (const ch of chunks.values()) {
-    ch.group.visible = !eastKowloonFbxRegion.shouldReplaceChunk(ch.cx, ch.cz);
+    ch.group.visible = !eastKowloonFbxRegion.shouldReplaceChunk(ch.cx, ch.cz) &&
+      !saiKungTownFbxRegion.shouldReplaceChunk(ch.cx, ch.cz);
   }
   const pcx = Math.floor(focus.x / CHUNK), pcz = Math.floor(focus.z / CHUNK);
   osmRetryTimer -= dt;
@@ -4641,6 +4666,7 @@ window.FLYLE_DEBUG = {
   get saiKungOfficialData() { return getSaiKungOfficialDataStatus(); },
   get roadSurfaceAudit() { return getSaiKungRoadSurfaceAudit(); },
   get eastKowloonFbx() { return eastKowloonFbxRegion.status; },
+  get saiKungTownFbx() { return saiKungTownFbxRegion.status; },
   get terrain() { return terrainMesh; }, togglePhone, openCamera, closeCamera, setWeather,
   openWorldMap, closeWorldMap, startFlight, landAtAirport, resetToVilla, callTowTruck,
   get audio() { return audio; },
