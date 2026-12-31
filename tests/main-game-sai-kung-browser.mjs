@@ -8,51 +8,53 @@ const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=u
 const server=createServer(async(req,res)=>{try{const u=new URL(req.url,'http://127.0.0.1'),p=decodeURIComponent(u.pathname==='/'?'/index.html':u.pathname),f=path.resolve(root,'.'+p);assert.ok(f.startsWith(root+path.sep),'requested asset stays inside repository');const body=await readFile(f);res.writeHead(200,{'content-type':mime[path.extname(f)]||'application/octet-stream','cache-control':'no-store'});res.end(body);}catch(e){res.writeHead(e?.code==='ENOENT'?404:500);res.end(e?.code==='ENOENT'?'Not found':'test server error');}});
 await mkdir(out,{recursive:true});await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/';const results=[],failures=[];
 async function check(profile,browser,contextOptions,isTouch){
- const context=await browser.newContext(contextOptions),page=await context.newPage(),errors=[],consoleMessages=[],badLocal=[],overlayResponses=[];
+ const context=await browser.newContext(contextOptions),page=await context.newPage(),errors=[],badLocal=[],overlayResponses=[];
  page.on('pageerror',e=>errors.push(e.message));
- page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')consoleMessages.push({type:m.type(),text:m.text().slice(0,300)});});
  page.on('response',r=>{if(r.url().includes('/assets/sai-kung-official/')){overlayResponses.push({url:new URL(r.url()).pathname,status:r.status()});if(r.status()>=400)badLocal.push({url:r.url(),status:r.status()});}});
  await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
  await page.waitForFunction(()=>window.FLYLE_DEBUG?.G?.ready&&!!document.querySelector('#start-btn')&&!document.querySelector('#start-btn').classList.contains('hidden'),null,{timeout:70000});
  const allChunksLoaded=await page.waitForFunction(()=>window.FLYLE_DEBUG?.saiKungOfficialData?.loadedChunks===4,null,{timeout:50000}).then(()=>true).catch(()=>false);
- // Enter the world before measuring WebGL draws: the loading overlay is still visible before this click.
- await page.locator('#start-btn').click();
- await page.waitForFunction(()=>window.FLYLE_DEBUG?.G?.started===true,null,{timeout:10000});
- await page.waitForFunction(()=>!document.querySelector('#hud').classList.contains('hidden'),null,{timeout:5000});
- await page.waitForTimeout(1800);
- const d=await page.evaluate(()=>{const debug=window.FLYLE_DEBUG;return {
-   ready:debug.G.ready,started:debug.G.started,touch:debug.G.touch,dem:debug.demStatus,
-   official:debug.saiKungOfficialData,roads:debug.roadSurfaceAudit,
-   activeChunkKeys:[...debug.chunks.keys()],
-   allActiveChunks:[...debug.chunks.values()].map(ch=>({key:ch.key,cx:ch.cx,cz:ch.cz,ped:!!ch.saiKungOfficialPedestrian,td:!!ch.saiKungOfficialTransport})),
-   drawCalls:debug.renderer.info.render.calls,triangles:debug.renderer.info.render.triangles,
-   sceneChildren:debug.scene.children.length,
-   geometryCount:debug.renderer.info.memory.geometries,
-   canvas:{width:document.querySelector('#gl').width,height:document.querySelector('#gl').height},
-   viewport:{width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth},
-   hudVisible:!document.querySelector('#hud').classList.contains('hidden')
+ const before=await page.evaluate(()=>{const d=window.FLYLE_DEBUG;return{
+  ready:d.G.ready,started:d.G.started,touch:d.G.touch,dem:d.demStatus,official:d.saiKungOfficialData,
+  roads:d.roadSurfaceAudit,activeChunkKeys:[...d.chunks.keys()],
+  activeChunks:[...d.chunks.values()].map(c=>({key:c.key,cx:c.cx,cz:c.cz,ped:!!c.saiKungOfficialPedestrian,td:!!c.saiKungOfficialTransport})),
+  viewport:{width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth}
  };});
- const diagnostic={profile,allChunksLoaded,...d,errors,consoleMessages,badLocal,overlayResponses};
- await page.screenshot({path:path.join(out,isTouch?'ipad-webkit.png':'desktop-chromium.png'),fullPage:true}).catch(()=>{});
+ // The real game deliberately renders the world only after the player enters from the start screen.
+ await page.locator('#start-btn').click();
+ await page.waitForFunction(()=>window.FLYLE_DEBUG?.G?.started===true,null,{timeout:15000});
+ await page.waitForFunction(()=>{const c=document.querySelector('#gl');return c&&c.width>0&&c.height>0;},null,{timeout:10000});
+ await page.waitForTimeout(1800);
+ const after=await page.evaluate(()=>{const d=window.FLYLE_DEBUG;let sceneMeshes=0,visibleMeshes=0,sceneTriangles=0,positionVertices=0;
+  d.scene.traverse(o=>{if(!o.isMesh||!o.geometry)return;sceneMeshes++;if(o.visible){visibleMeshes++;const g=o.geometry;if(g.index)sceneTriangles+=g.index.count/3;else if(g.attributes.position)sceneTriangles+=Math.max(0,g.attributes.position.count-2);if(g.attributes.position)positionVertices+=g.attributes.position.count;}});
+  return{started:d.G.started,hudVisible:!document.querySelector('#hud').classList.contains('hidden'),
+   scene:{meshCount:sceneMeshes,visibleMeshCount:visibleMeshes,triangleCount:sceneTriangles,positionVertices},
+   renderer:{calls:d.renderer.info.render.calls,triangles:d.renderer.info.render.triangles},
+   canvas:{width:document.querySelector('#gl').width,height:document.querySelector('#gl').height},
+   official:d.saiKungOfficialData,roads:d.roadSurfaceAudit};
+ });
+ const screenshot=isTouch?'ipad-webkit.png':'desktop-chromium.png';
+ await page.screenshot({path:path.join(out,screenshot),fullPage:true}).catch(()=>{});
+ const diagnostic={profile,allChunksLoaded,before,after,errors,badLocal,overlayResponses,screenshot};
  await writeFile(path.join(out,isTouch?'ipad-webkit-diagnostics.json':'desktop-chromium-diagnostics.json'),JSON.stringify(diagnostic,null,2));
  const checks=[
-  [d.ready===true,'main game readiness'],
-  [d.started===true&&d.hudVisible,'player entered the game and HUD appeared'],
-  [allChunksLoaded&&d.official.loadedChunks===4,'all four official chunks loaded'],
-  [d.official.pedestrianFeatures>0&&d.official.pedestrianSegments>1000,'3D pedestrian lines present'],
-  [d.official.markingSegments>100&&d.official.railingSegments>100,'official markings and railings present'],
-  [d.official.failedAssets===0,'no local overlay asset/build failures'],
-  [d.official.verticalCalibration.length===4&&d.official.verticalCalibration.every(x=>x.calibrated),'HKPD/DEM calibration accepted for all four chunks'],
-  [d.roads.meshCount>0&&d.roads.sampleCount>100,'draped asphalt road surfaces'],
-  [Number.isFinite(d.roads.maxAbsoluteResidualM)&&d.roads.maxAbsoluteResidualM<.005,'road/terrain vertical residual below 5 mm'],
-  [d.drawCalls>1&&d.triangles>1000&&d.geometryCount>0,'3D world geometry rendered after entering the game'],
-  [d.viewport.scrollWidth<=d.viewport.width+1,'no horizontal overflow'],
-  [errors.length===0,'no page JavaScript errors'],
-  [badLocal.length===0,'no local official asset HTTP errors']
+  [before.ready===true,'main game reached ready state'],
+  [before.official.loadedChunks===4&&allChunksLoaded,'all four official chunks loaded'],
+  [before.official.pedestrianFeatures===5649&&before.official.pedestrianSegments>5000,'official 3D pedestrian paths present'],
+  [before.official.markingSegments===2690&&before.official.railingSegments===2799,'official transport markings and railings present'],
+  [before.official.failedAssets===0&&badLocal.length===0,'no local official asset errors'],
+  [before.official.verticalCalibration.length===4&&before.official.verticalCalibration.every(x=>x.calibrated),'all four HKPD/DEM vertical offsets calibrated'],
+  [before.roads.meshCount>0&&before.roads.sampleCount>100,'asphalt road surfaces available for terrain comparison'],
+  [Number.isFinite(before.roads.maxAbsoluteResidualM)&&before.roads.maxAbsoluteResidualM<.005,'road/terrain vertical residual below 5 mm'],
+  [before.viewport.scrollWidth<=before.viewport.width+1,'no horizontal viewport overflow'],
+  [errors.length===0,'no JavaScript page errors'],
+  [after.started===true&&after.hudVisible===true,'player entered game and HUD became visible'],
+  [after.scene.visibleMeshCount>10&&after.scene.triangleCount>1000,'3D scene contains visible rendered meshes and triangles'],
+  [after.renderer.calls>0&&after.renderer.triangles>1000,'WebGL renderer submitted scene geometry'],
+  [after.canvas.width>0&&after.canvas.height>0,'WebGL canvas has a valid drawing size']
  ];
- const failed=checks.filter(([ok])=>!ok).map(([,label])=>label);
- if(failed.length)failures.push({profile,failed,diagnostic});
- else results.push({profile,status:'passed',...diagnostic});
+ const failed=checks.filter(([ok])=>!ok).map(([,name])=>name);
+ if(failed.length)failures.push({profile,failed,diagnostic});else results.push({profile,status:'passed',...diagnostic});
  await context.close();
 }
 try{
