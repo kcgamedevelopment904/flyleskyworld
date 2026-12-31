@@ -14,44 +14,45 @@ async function check(profile,browser,contextOptions,isTouch){
  page.on('response',r=>{if(r.url().includes('/assets/sai-kung-official/')){overlayResponses.push({url:new URL(r.url()).pathname,status:r.status()});if(r.status()>=400)badLocal.push({url:r.url(),status:r.status()});}});
  await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
  await page.waitForFunction(()=>window.FLYLE_DEBUG?.G?.ready&&!!document.querySelector('#start-btn')&&!document.querySelector('#start-btn').classList.contains('hidden'),null,{timeout:70000});
- // Wait for all four chunks, but preserve a diagnostic snapshot even when one stalls.
  const allChunksLoaded=await page.waitForFunction(()=>window.FLYLE_DEBUG?.saiKungOfficialData?.loadedChunks===4,null,{timeout:50000}).then(()=>true).catch(()=>false);
+ // Enter the world before measuring WebGL draws: the loading overlay is still visible before this click.
+ await page.locator('#start-btn').click();
+ await page.waitForFunction(()=>window.FLYLE_DEBUG?.G?.started===true,null,{timeout:10000});
+ await page.waitForFunction(()=>!document.querySelector('#hud').classList.contains('hidden'),null,{timeout:5000});
+ await page.waitForTimeout(1800);
  const d=await page.evaluate(()=>{const debug=window.FLYLE_DEBUG;return {
    ready:debug.G.ready,started:debug.G.started,touch:debug.G.touch,dem:debug.demStatus,
    official:debug.saiKungOfficialData,roads:debug.roadSurfaceAudit,
    activeChunkKeys:[...debug.chunks.keys()],
-   allActiveChunks:[...debug.chunks.values()].map(ch=>({key:ch.key,cx:ch.cx,cz:ch.cz,
-     ped:!!ch.saiKungOfficialPedestrian,td:!!ch.saiKungOfficialTransport})),
+   allActiveChunks:[...debug.chunks.values()].map(ch=>({key:ch.key,cx:ch.cx,cz:ch.cz,ped:!!ch.saiKungOfficialPedestrian,td:!!ch.saiKungOfficialTransport})),
    drawCalls:debug.renderer.info.render.calls,triangles:debug.renderer.info.render.triangles,
+   sceneChildren:debug.scene.children.length,
+   geometryCount:debug.renderer.info.memory.geometries,
    canvas:{width:document.querySelector('#gl').width,height:document.querySelector('#gl').height},
-   viewport:{width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth}
+   viewport:{width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth},
+   hudVisible:!document.querySelector('#hud').classList.contains('hidden')
  };});
  const diagnostic={profile,allChunksLoaded,...d,errors,consoleMessages,badLocal,overlayResponses};
  await page.screenshot({path:path.join(out,isTouch?'ipad-webkit.png':'desktop-chromium.png'),fullPage:true}).catch(()=>{});
  await writeFile(path.join(out,isTouch?'ipad-webkit-diagnostics.json':'desktop-chromium-diagnostics.json'),JSON.stringify(diagnostic,null,2));
  const checks=[
   [d.ready===true,'main game readiness'],
-  [d.official.loadedChunks===4,'all four official chunks loaded'],
+  [d.started===true&&d.hudVisible,'player entered the game and HUD appeared'],
+  [allChunksLoaded&&d.official.loadedChunks===4,'all four official chunks loaded'],
   [d.official.pedestrianFeatures>0&&d.official.pedestrianSegments>1000,'3D pedestrian lines present'],
   [d.official.markingSegments>100&&d.official.railingSegments>100,'official markings and railings present'],
   [d.official.failedAssets===0,'no local overlay asset/build failures'],
-  [d.official.verticalCalibration.length===4,'vertical calibration report for all four chunks'],
+  [d.official.verticalCalibration.length===4&&d.official.verticalCalibration.every(x=>x.calibrated),'HKPD/DEM calibration accepted for all four chunks'],
   [d.roads.meshCount>0&&d.roads.sampleCount>100,'draped asphalt road surfaces'],
   [Number.isFinite(d.roads.maxAbsoluteResidualM)&&d.roads.maxAbsoluteResidualM<.005,'road/terrain vertical residual below 5 mm'],
-  [d.drawCalls>0&&d.triangles>1000,'3D scene rendered'],
+  [d.drawCalls>1&&d.triangles>1000&&d.geometryCount>0,'3D world geometry rendered after entering the game'],
   [d.viewport.scrollWidth<=d.viewport.width+1,'no horizontal overflow'],
   [errors.length===0,'no page JavaScript errors'],
   [badLocal.length===0,'no local official asset HTTP errors']
  ];
  const failed=checks.filter(([ok])=>!ok).map(([,label])=>label);
  if(failed.length)failures.push({profile,failed,diagnostic});
- else {
-   await page.locator('#start-btn').click();
-   await page.waitForFunction(()=>window.FLYLE_DEBUG?.G?.started===true,null,{timeout:10000});
-   const hud=await page.locator('#hud').isVisible();
-   if(!hud)failures.push({profile,failed:['HUD not visible after entering game'],diagnostic});
-   else results.push({profile,status:'passed',...diagnostic,enteredGame:true});
- }
+ else results.push({profile,status:'passed',...diagnostic});
  await context.close();
 }
 try{
