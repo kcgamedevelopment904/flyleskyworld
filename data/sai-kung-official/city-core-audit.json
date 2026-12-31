@@ -1,0 +1,77 @@
+{
+  "generatedOn": "2026-12-29",
+  "branch": "feat/sai-kung-official-map-foundation",
+  "productionStatus": "unchanged; no official map layers merged to main",
+  "priorityCore": {
+    "bboxWgs84": {
+      "west": 114.255,
+      "south": 22.368,
+      "east": 114.29,
+      "north": 22.395
+    },
+    "villa": {
+      "name": "西貢海灣別墅",
+      "lat": 22.3814,
+      "lon": 114.2705,
+      "locked": true
+    },
+    "counts": {
+      "roadMarkings": 434,
+      "roadMarkingRepresentation": 579,
+      "railings": 434,
+      "pedestrianCrossingLines": 5,
+      "yellowBoxJunctions": 28,
+      "cycleTrackFeatures": 0,
+      "policeStations": 1,
+      "sportsGrounds": 1,
+      "carParks": 5,
+      "meteredParkingSpaces": 451
+    },
+    "roadMarkingTypes": {
+      "RM1001_doubleWhite": 39,
+      "RM1003_brokenToSolidWhiteTransition": 3,
+      "RM1040_doubleYellow": 0,
+      "RM1104_centreLine": 180,
+      "RM1109_carriagewayEdgeLine": 7
+    }
+  },
+  "fullSaiKungDistrict": {
+    "boundarySource": "Home Affairs Department official 18-district boundary",
+    "counts": {
+      "roadMarkings": 6200,
+      "roadMarkingRepresentation": 4972,
+      "railings": 3958,
+      "pedestrianCrossingLines": 274,
+      "yellowBoxJunctions": 43,
+      "cycleTrackFeatures": 131,
+      "policeStations": 1,
+      "sportsGrounds": 2,
+      "carParks": 44,
+      "meteredParkingSpaces": 1956,
+      "governmentPropertyAgencyCarParkRegisterRecords": 3
+    },
+    "roadMarkingTypes": {
+      "RM1001_doubleWhite": 449,
+      "RM1003_brokenToSolidWhiteTransition": 64,
+      "RM1040_doubleYellow": 1,
+      "RM1104_centreLine": 1326,
+      "RM1109_carriagewayEdgeLine": 895
+    }
+  },
+  "limitations": [
+    "iB1000 sheet index successfully queried but GML/FGDB geometry files are not yet downloaded due HK Map Service TLS certificate failure in GitHub Actions runner.",
+    "The package contains official transport markings, railings, crossings, cycling, police, sports-ground, car-park and metered-parking overlays; it does not contain the replacement base roads/buildings/footpaths/contours.",
+    "There are no official cycle-track line features inside the Sai Kung town-core bbox. Do not move cycle tracks from Tseung Kwan O or other Sai Kung locations into the town core.",
+    "The official dataset only has one RM1040 double-yellow-line feature for the whole Sai Kung District and zero in the town-core bbox. Do not fabricate double-yellow markings.",
+    "Three Government Property Agency car-park records are address-only, without map coordinates; they are supplied separately and not represented as map points."
+  ],
+  "preservedSystems": [
+    "save_system",
+    "vehicles",
+    "flight",
+    "HUD",
+    "audio",
+    "spawn",
+    "villa_coordinates"
+  ]
+}

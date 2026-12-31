@@ -1,0 +1,163 @@
+name: Sai Kung official map source download
+
+on:
+  push:
+    branches:
+      - feat/sai-kung-official-map-foundation
+    paths:
+      - "data/sai-kung-official/**"
+      - "scripts/download-sai-kung-official-map.py"
+      - "scripts/build-sai-kung-official-map.py"
+      - "scripts/build-sai-kung-ib1000.py"
+      - "scripts/build-sai-kung-pedestrian-network.py"
+      - "scripts/build-sai-kung-official-transport-chunks.py"
+      - "tests/test_sai_kung_official_map_download.py"
+      - "tests/test_sai_kung_official_map_build.py"
+      - "tests/test_sai_kung_ib1000_build.py"
+      - ".github/workflows/sai-kung-official-map.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  download-official-sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout isolated map-data branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Diagnose official LandsD HTTPS endpoints and validate Hongkong Post CA chain
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import ssl, urllib.request
+          for host in ("open.hkmapservice.gov.hk", "www.hkmapservice.gov.hk", "hkmapservice.gov.hk"):
+              url = "https://" + host + "/"
+              try:
+                  with urllib.request.urlopen(url, timeout=15, context=ssl.create_default_context()) as response:
+                      print(host, "TLS_OK", response.status, response.geturl())
+              except Exception as exc:
+                  print(host, "TLS_ERROR", repr(exc))
+          PY
+          echo "=== DNS ==="
+          getent ahosts open.hkmapservice.gov.hk || true
+          echo "=== Server leaf certificate issuer ==="
+          timeout 20 openssl s_client -connect open.hkmapservice.gov.hk:443 -servername open.hkmapservice.gov.hk -showcerts </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext authorityInfoAccess
+          mkdir -p /tmp/hkpca
+          echo "=== Download current intermediate and root from the official Hongkong Post e-Cert HTTPS site ==="
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 30 https://www1.ecert.gov.hk/root/ecert_ssl_ca_3-17_pem.crt -o /tmp/hkpca/intermediate.crt
+          curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' --max-time 30 https://www1.ecert.gov.hk/root/root_ca_3_pem.crt -o /tmp/hkpca/root.crt
+          echo "=== Pin current intermediate certificate (2025 reissue; SHA-256 from official HKPCA WebTrust report) ==="
+          intermediate_actual="$(openssl x509 -in /tmp/hkpca/intermediate.crt -noout -fingerprint -sha256 | sed 's/.*=//;s/://g' | tr '[:lower:]' '[:upper:]')"
+          intermediate_expected="CB730C3A5FE958B8BDC5B363892C9F530B33F98A43CE3C2578FCE096B4AE233C"
+          test "$intermediate_actual" = "$intermediate_expected"
+          openssl x509 -in /tmp/hkpca/intermediate.crt -noout -subject -issuer -dates
+          echo "=== Pin Hongkong Post Root CA 3 ==="
+          root_actual="$(openssl x509 -in /tmp/hkpca/root.crt -noout -fingerprint -sha256 | sed 's/.*=//;s/://g' | tr '[:lower:]' '[:upper:]')"
+          root_expected="5A2FC03F0C83B090BBFA40604B0988446C7636183DF9846E17101A447FB8EFD6"
+          test "$root_actual" = "$root_expected"
+          openssl x509 -in /tmp/hkpca/root.crt -noout -subject -issuer -dates
+          echo "=== Verify intermediate is signed by pinned Root CA 3 ==="
+          openssl verify -CAfile /tmp/hkpca/root.crt /tmp/hkpca/intermediate.crt
+          cat /tmp/hkpca/root.crt /tmp/hkpca/intermediate.crt > /tmp/hkpca/ca-bundle.pem
+          echo "=== Verify the official HK Map Service TLS endpoint with the pinned CA chain ==="
+          timeout 25 openssl s_client -connect open.hkmapservice.gov.hk:443 -servername open.hkmapservice.gov.hk -CAfile /tmp/hkpca/ca-bundle.pem -verify_return_error -verify_hostname open.hkmapservice.gov.hk </dev/null 2>&1 | tail -n 18
+          python - <<'PY'
+          import ssl, urllib.request
+          ctx = ssl.create_default_context()
+          ctx.load_verify_locations(cafile="/tmp/hkpca/ca-bundle.pem")
+          with urllib.request.urlopen("https://open.hkmapservice.gov.hk/", timeout=20, context=ctx) as response:
+              print("PINNED_CA_PYTHON_TLS_OK", response.status, response.geturl())
+          PY
+      - name: Test source downloader
+        run: python -m unittest discover -s tests -p "test_sai_kung_official_map_download.py"
+      - name: Download official Sai Kung source layers
+        continue-on-error: true
+        run: python scripts/download-sai-kung-official-map.py
+      - name: Build clipped official Sai Kung GIS layers
+        if: always()
+        run: |
+          python -m pip install --disable-pip-version-check shapely
+          python -m unittest discover -s tests -p "test_sai_kung_official_map_build.py"
+          python scripts/build-sai-kung-official-map.py
+      - name: Build priority iB1000 vector layers
+        if: always()
+        run: |
+          python -m pip install --disable-pip-version-check geopandas pyogrio shapely pyproj
+          python -m unittest discover -s tests -p "test_sai_kung_ib1000_build.py"
+          python scripts/build-sai-kung-ib1000.py --source-dir build/sai-kung-official/raw/ib1000 --manifest data/sai-kung-official/source-manifest.json --output build/sai-kung-official/ib1000-cropped --sheets ""
+      - name: Build FLYLE 800 m Sai Kung pedestrian and TD transport chunks
+        if: always()
+        run: |
+          python -m pip install --disable-pip-version-check pyproj
+          python scripts/build-sai-kung-pedestrian-network.py --output build/sai-kung-official/pedestrian-chunks
+          python scripts/build-sai-kung-official-transport-chunks.py --input-dir build/sai-kung-official/cropped --output build/sai-kung-official/transport-chunks
+      - name: Publish verified static vector data to the isolated branch
+        if: success()
+        run: |
+          set -euo pipefail
+          mkdir -p assets/sai-kung-official/ib1000/layers assets/sai-kung-official/transport-department assets/sai-kung-official/pedestrian-network/chunks assets/sai-kung-official/transport-chunks/chunks
+          cp build/sai-kung-official/ib1000-cropped/layers/*.geojson assets/sai-kung-official/ib1000/layers/
+          cp build/sai-kung-official/ib1000-cropped/ib1000-build-report.json assets/sai-kung-official/ib1000/
+          cp build/sai-kung-official/cropped/road-markings.geojson assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/cropped/road-marking-representation.geojson assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/cropped/road-marking-style-catalog.json assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/cropped/railings.geojson assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/cropped/crossings.geojson assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/cropped/yellow-box.geojson assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/cropped/cycle-tracks.geojson assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/cropped/map-build-report.json assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/pedestrian-chunks/chunks/*.json assets/sai-kung-official/pedestrian-network/chunks/
+          cp build/sai-kung-official/pedestrian-chunks/manifest.json assets/sai-kung-official/pedestrian-network/
+          cp build/sai-kung-official/pedestrian-chunks/build-report.json assets/sai-kung-official/pedestrian-network/
+          cp build/sai-kung-official/transport-chunks/chunks/*.json assets/sai-kung-official/transport-chunks/chunks/
+          cp build/sai-kung-official/transport-chunks/manifest.json assets/sai-kung-official/transport-chunks/
+          cp build/sai-kung-official/transport-chunks/build-report.json assets/sai-kung-official/transport-chunks/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/sai-kung-official/
+          if git diff --cached --quiet; then
+            echo "Official map assets are unchanged."
+          else
+            git commit -m "Publish verified Sai Kung official map assets"
+            git push origin HEAD:feat/sai-kung-official-map-foundation
+          fi
+      - name: Upload clipped GIS layers and data audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sai-kung-official-map-cropped
+          path: build/sai-kung-official/cropped/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload priority iB1000 vector layers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sai-kung-ib1000-priority
+          path: build/sai-kung-official/ib1000-cropped/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload Sai Kung pedestrian and transport chunk audits
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sai-kung-official-game-chunks
+          path: |
+            build/sai-kung-official/pedestrian-chunks/
+            build/sai-kung-official/transport-chunks/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload raw map sources and download report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sai-kung-official-map-raw
+          path: build/sai-kung-official/
+          if-no-files-found: ignore
+          retention-days: 7

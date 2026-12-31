@@ -1,0 +1,252 @@
+{
+  "project": "FLYLE",
+  "layerPack": "sai-kung-official-map",
+  "status": "official_transport_facility_layers_and_ib1000_priority_vectors_downloaded_clipped_and_ci_verified",
+  "coordinateReferenceSystem": {
+    "source": "EPSG:2326",
+    "game": "WGS84 local tangent plane around villa",
+    "verticalDatum": "HKPD"
+  },
+  "initialBboxWgs84": {
+    "west": 114.255,
+    "south": 22.368,
+    "east": 114.29,
+    "north": 22.395
+  },
+  "villa": {
+    "name": "西貢海灣別墅",
+    "lat": 22.3814,
+    "lon": 114.2705,
+    "locked": true
+  },
+  "sources": [
+    {
+      "id": "landsd_ib1000",
+      "publisher": "Lands Department",
+      "format": [
+        "GML",
+        "FGDB"
+      ],
+      "service": "https://portal.csdi.gov.hk/server/rest/services/common/landsd_rcd_1637223748322_25497/FeatureServer/0",
+      "tileQuery": "/query",
+      "downloadTemplate": "https://open.hkmapservice.gov.hk/OpenData/directDownload?productName=iB1000&sheetName={SHEETNO}&productFormat=GML",
+      "update": "bi-weekly",
+      "layers": [
+        "road_geometry",
+        "footpaths",
+        "buildings",
+        "relief_contours",
+        "spot_heights",
+        "fences",
+        "land_cover"
+      ]
+    },
+    {
+      "id": "td_traffic_aids",
+      "publisher": "Transport Department",
+      "format": [
+        "KMZ",
+        "KML"
+      ],
+      "update": "monthly",
+      "layers": [
+        {
+          "id": "road_markings",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_RD_MARK_LINE.kmz"
+        },
+        {
+          "id": "road_marking_representation",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_RD_MARK_LINE_C.kmz"
+        },
+        {
+          "id": "road_marking_annotations",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_RD_MARK_ANNO_PT.kmz"
+        },
+        {
+          "id": "road_marking_symbols_point",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_RD_MARK_SYM_PT.kmz"
+        },
+        {
+          "id": "road_marking_symbols_line",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_RD_MARK_SYM_LINE.kmz"
+        },
+        {
+          "id": "crossings",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_CROSSING_LINE.kmz"
+        },
+        {
+          "id": "yellow_box",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_YL_BOX_LINE.kmz"
+        },
+        {
+          "id": "railings",
+          "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/DTAD_RAILING_LINE.kmz"
+        }
+      ]
+    },
+    {
+      "id": "td_cycle_tracks",
+      "publisher": "Transport Department",
+      "format": [
+        "KMZ"
+      ],
+      "url": "https://www.td.gov.hk/datagovhk_tis/cycling-information/CYCTRACK.kmz",
+      "lastVerifiedUpdate": "2026-10-23"
+    },
+    {
+      "id": "hkpf_police_stations",
+      "publisher": "Hong Kong Police Force",
+      "format": [
+        "ArcGIS FeatureServer"
+      ],
+      "url": "https://portal.csdi.gov.hk/server/rest/services/common/police_rcd_1639562064290_95464/FeatureServer/0"
+    },
+    {
+      "id": "lcsd_sports_grounds",
+      "publisher": "Leisure and Cultural Services Department",
+      "format": [
+        "JSON"
+      ],
+      "url": "https://www.lcsd.gov.hk/datagovhk/facility/facility-sg.json"
+    },
+    {
+      "id": "td_carparks",
+      "publisher": "Transport Department",
+      "format": [
+        "JSON"
+      ],
+      "url": "https://resource.data.one.gov.hk/td/carpark/basic_info_all.json"
+    },
+    {
+      "id": "gpa_carparks",
+      "publisher": "Government Property Agency",
+      "format": [
+        "JSON"
+      ],
+      "url": "https://www.gpa.gov.hk/doc/psi/ds/psi-t-cp_ENG.json"
+    },
+    {
+      "id": "td_metered_parking_spaces",
+      "publisher": "Transport Department",
+      "format": [
+        "CSV"
+      ],
+      "url": "https://resource.data.one.gov.hk/td/psiparkingspaces/spaceinfo/parkingspaces.csv",
+      "update": "every minute to daily",
+      "lastVerifiedUpdate": "2026-12-29",
+      "note": "All metered parking spaces by districts; spatial coordinates/field availability must be inspected before placing individual in-game parking bays."
+    },
+    {
+      "id": "td_road_network_v2",
+      "publisher": "Transport Department",
+      "format": [
+        "FGDB",
+        "KML",
+        "GML"
+      ],
+      "datasetPage": "https://data.gov.hk/en-data/dataset/hk-td-tis_15-road-network-v2",
+      "dataDictionary": "https://static.data.gov.hk/td/road-network-v2/dataspec/rdnet_dataspec.zip",
+      "note": "Official traffic direction, junction turn restrictions and on-street parking data; file resources must be selected from the official data specification before importing."
+    },
+    {
+      "id": "had_district_boundary",
+      "publisher": "Home Affairs Department",
+      "format": [
+        "GeoJSON"
+      ],
+      "url": "https://www.had.gov.hk/psi/hong-kong-administrative-boundaries/hksar_18_district_boundary.json",
+      "lastVerifiedUpdate": "2026-12-09",
+      "note": "Official 18-district administrative boundary. Select 西貢區 polygon for full-district clipping; take 2026 statutory commencement notes into account."
+    },
+    {
+      "id": "td_traffic_aids_dataspec",
+      "publisher": "Transport Department",
+      "format": [
+        "ZIP"
+      ],
+      "url": "https://static.data.gov.hk/td/traffic-aids-drawings-v2/dataspec/tadrawings_dataspec.zip",
+      "note": "Official data dictionary for road marking LINETYPE codes, railings and other traffic-aid features."
+    },
+    {
+      "id": "landsd_dtm_5m",
+      "publisher": "Lands Department",
+      "format": [
+        "ASC",
+        "ZIP"
+      ],
+      "url": "https://www.landsd.gov.hk/landsd_psi_data/SMO/data/Whole_HK_DTM_5m.zip",
+      "update": "as and when necessary",
+      "lastVerifiedUpdate": "2024-07-07",
+      "note": "Official 5 m grid DTM, EPSG:2326/HKPD, stated accuracy ±5 m at 90% confidence. 2014/2015 aerial-photo source. Not downloaded into the current package yet; direct download requires a separate retrieval pass."
+    }
+  ],
+  "integrity": {
+    "downloaded": true,
+    "cropped": true,
+    "geometriesValidated": true,
+    "integratedIntoProduction": false,
+    "baseMap": {
+      "ib1000Downloaded": true,
+      "ib1000SheetIndexDownloaded": true,
+      "ib1000SheetsDownloaded": 33,
+      "ib1000VectorLayers": 20,
+      "ib1000Features": 76614,
+      "ib1000Coverage": "Priority corridor only: 114.255–114.290 E, 22.368–22.395 N",
+      "ib1000FullSaiKungDistrictCoverage": false,
+      "note": "Official iB1000 GML sheets downloaded, extracted, spatially clipped and exported to EPSG:2326 GeoPackage and WGS84 GeoJSON. Elevation contours and spot heights are vectors, not a raster DEM."
+    },
+    "latestGitHubBuild": {
+      "status": "success",
+      "workflowRunId": 52542198513,
+      "workflowRunUrl": "https://github.com/kcgamedevelopment904/flyleskyworld/actions/runs/52542198513",
+      "branch": "feat/sai-kung-official-map-foundation",
+      "commit": "2c15cdb69298daf25c559a3fa372811eb2cb2d6f",
+      "ib1000Artifact": "sai-kung-ib1000-priority",
+      "ib1000ArtifactBytes": 30870821
+    },
+    "official5mDtm": {
+      "downloaded": false,
+      "sourceId": "landsd_dtm_5m",
+      "reason": "Not yet incorporated; the 5 m DTM is a separate large ASC/ZIP source and must be cropped and checked against iB1000 elevations before terrain use."
+    },
+    "verifiedAt": "2026-12-29",
+    "sourceDataPackage": "Conversation data package and successful GitHub Actions artifacts; see package README and workflow run."
+  },
+  "protectedSystems": [
+    "save_system",
+    "vehicles",
+    "flight",
+    "HUD",
+    "audio",
+    "spawn",
+    "villa_coordinates"
+  ],
+  "districtBboxWgs84": {
+    "west": 114.2211204527,
+    "south": 22.1484582588,
+    "east": 114.5024689878,
+    "north": 22.4662263001
+  },
+  "priorityTownBboxWgs84": {
+    "west": 114.255,
+    "south": 22.368,
+    "east": 114.29,
+    "north": 22.395
+  },
+  "roadMarkingDictionary": {
+    "publisher": "Transport Department",
+    "document": "Transport Planning & Design Manual, Volume 3",
+    "edition": "November 2025",
+    "table": "5.3.2.1",
+    "verifiedCodes": [
+      "RM1001",
+      "RM1002",
+      "RM1003",
+      "RM1004",
+      "RM1040",
+      "RM1041",
+      "RM1104",
+      "RM1109"
+    ]
+  }
+}

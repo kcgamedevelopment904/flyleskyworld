@@ -1,0 +1,38 @@
+name: Sai Kung official 3D Visualisation Map probe
+
+on:
+  push:
+    branches:
+      - feat/sai-kung-official-map-foundation
+    paths:
+      - "scripts/probe-sai-kung-3d-map.py"
+      - "tests/test_sai_kung_3d_map_probe.py"
+      - ".github/workflows/sai-kung-3d-visualisation-map-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe-open3d-map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout isolated map-data branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test official 3D map URL validation
+        run: python -m unittest discover -s tests -p "test_sai_kung_3d_map_probe.py"
+      - name: Query official 3D map sheet index and probe GLTF download
+        run: python scripts/probe-sai-kung-3d-map.py
+      - name: Upload official 3D map probe report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sai-kung-official-3d-map-probe
+          path: reports/sai-kung-3d-visualisation-probe.json
+          if-no-files-found: warn
+          retention-days: 7

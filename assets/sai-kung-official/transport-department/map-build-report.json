@@ -1,0 +1,219 @@
+{
+  "status": "ready_for_review",
+  "coverage": "full Sai Kung District",
+  "district": {
+    "name_tc": "西貢區",
+    "name_en": "Sai Kung District",
+    "source": "Home Affairs Department — official 18-district boundary",
+    "geometry_type": "Polygon"
+  },
+  "fallback_bboxes": null,
+  "coordinate_system": "WGS84 longitude/latitude (EPSG:4326)",
+  "sources": {
+    "road_markings": {
+      "status": "processed",
+      "source_placemarks": 109230,
+      "features": 6213,
+      "bytes": 8499929,
+      "types": {
+        "<Null>": 47,
+        "BWStrip": 19,
+        "RM1001": 450,
+        "RM1004": 75,
+        "RM1006": 1,
+        "RM1011": 163,
+        "RM1012": 83,
+        "RM1013": 351,
+        "RM1015": 1,
+        "RM1035": 317,
+        "RM1036": 241,
+        "RM1037": 907,
+        "RM1038": 1,
+        "RM1040": 1,
+        "RM1041": 1,
+        "RM1043": 191,
+        "RM1051": 319,
+        "RM1052": 322,
+        "RM1053": 591,
+        "RM1056": 12,
+        "RM1057": 116,
+        "RM1060": 1,
+        "RM1064": 54,
+        "RM1065": 46,
+        "RM1074": 6,
+        "RM1075": 79,
+        "RM1077": 3,
+        "RM1109": 895,
+        "RM1127_DASH": 7,
+        "RM1127_SOLID": 23,
+        "RM1128_SOLID": 4,
+        "RM1131": 11,
+        "RM1133_SOLID": 5,
+        "RM1134_SOLID": 32,
+        "RM1140": 5,
+        "RM1162": 116,
+        "RM1163": 6,
+        "RM1164": 7,
+        "RM1165": 38,
+        "RM1166": 42,
+        "RM1178": 324,
+        "RM1179": 298,
+        "ZIGZAGL_SOLID": 2
+      }
+    },
+    "road_marking_representation": {
+      "status": "processed",
+      "source_placemarks": 94201,
+      "features": 4973,
+      "bytes": 9107590,
+      "types": {
+        "BSTUD4": 18,
+        "BSTUD6": 17,
+        "BSTUD8": 3,
+        "RM1002": 51,
+        "RM1003": 64,
+        "RM1007": 73,
+        "RM1048": 95,
+        "RM1049": 60,
+        "RM1054": 215,
+        "RM1066": 8,
+        "RM1071": 3,
+        "RM1101": 298,
+        "RM1102": 138,
+        "RM1103": 86,
+        "RM1104": 1327,
+        "RM1105": 84,
+        "RM1106": 363,
+        "RM1107": 798,
+        "RM1121": 16,
+        "RM1127": 86,
+        "RM1134": 46,
+        "RM1143": 5,
+        "RM1161": 400,
+        "ULSTUD12": 32,
+        "ULSTUD15": 2,
+        "ULSTUD18": 240,
+        "ULSTUD4": 10,
+        "ULSTUD6": 52,
+        "ULSTUD8": 20,
+        "ULSTUD9": 67,
+        "URSTUD12": 8,
+        "URSTUD15": 5,
+        "URSTUD18": 135,
+        "URSTUD4": 5,
+        "URSTUD6": 33,
+        "URSTUD8": 16,
+        "URSTUD9": 52,
+        "ZIGZAGL": 24,
+        "ZIGZAGR": 18
+      }
+    },
+    "road_marking_annotations": {
+      "status": "processed",
+      "source_placemarks": 2545,
+      "features": 63,
+      "bytes": 37153,
+      "types": {}
+    },
+    "road_marking_symbols_point": {
+      "status": "processed",
+      "source_placemarks": 81482,
+      "features": 4602,
+      "bytes": 2787427,
+      "types": {}
+    },
+    "road_marking_symbols_line": {
+      "status": "processed",
+      "source_placemarks": 9257,
+      "features": 850,
+      "bytes": 4301378,
+      "types": {}
+    },
+    "crossings": {
+      "status": "processed",
+      "source_placemarks": 8297,
+      "features": 286,
+      "bytes": 448740,
+      "types": {
+        "<Null>": 12,
+        "CROSS_BOUNDARY": 1,
+        "RM1070": 1,
+        "RM1076": 65,
+        "SOLID": 131,
+        "Solid": 68,
+        "ZEBRA1": 3,
+        "ZEBRA5": 2,
+        "ZEBRA9": 3
+      }
+    },
+    "yellow_box": {
+      "status": "processed",
+      "source_placemarks": 3023,
+      "features": 43,
+      "bytes": 28234,
+      "types": {}
+    },
+    "railings": {
+      "status": "processed",
+      "source_placemarks": 93440,
+      "features": 3965,
+      "bytes": 7774873,
+      "types": {
+        "AMT": 147,
+        "AMT-1.5": 44,
+        "AMT1": 236,
+        "AMT1.5_1.0": 4,
+        "AMT2_1.5": 21,
+        "BOLLSTL3M": 1,
+        "CBARRIER": 422,
+        "CRAIL1": 1288,
+        "CRAIL2": 328,
+        "CRASHGATE": 88,
+        "EAG 3": 3,
+        "HCAIL2": 704,
+        "RAIL1": 14,
+        "RAILING1": 6,
+        "RAILING3": 5,
+        "RCB 4": 2,
+        "SOLID": 651,
+        "bollard3": 1
+      }
+    },
+    "cycle_tracks": {
+      "status": "processed",
+      "source_placemarks": 1607,
+      "features": 131,
+      "bytes": 102949,
+      "types": {}
+    },
+    "police_stations": {
+      "features": 1,
+      "source": "Hong Kong Police Force CSDI FeatureServer"
+    },
+    "sports_grounds": {
+      "features": 2,
+      "source": "Leisure and Cultural Services Department"
+    },
+    "carparks": {
+      "features": 44,
+      "source": "Transport Department car park basic information"
+    },
+    "metered_parking_spaces": {
+      "features": 1956,
+      "source": "Transport Department metered parking spaces CSV"
+    },
+    "gpa_carparks_register": {
+      "records": 3,
+      "source": "Government Property Agency",
+      "georeferenced": false,
+      "note": "Address register retained separately; no point geometry fabricated."
+    }
+  },
+  "gaps": [],
+  "villa": {
+    "name": "西貢海灣別墅",
+    "lat": 22.3814,
+    "lon": 114.2705,
+    "locked": true
+  }
+}
