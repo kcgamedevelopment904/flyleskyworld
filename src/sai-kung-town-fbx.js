@@ -6,7 +6,7 @@
  * after georeference approval.
  */
 import * as THREE from 'three';
-import { SAI_KUNG_TOWN_FBX_DEFAULTS, validateSaiKungTownTransform } from './sai-kung-town-fbx-config.js';
+import { SAI_KUNG_TOWN_FBX_DEFAULTS, SAI_KUNG_TOWN_FBX_REGISTRATION, validateSaiKungTownTransform } from './sai-kung-town-fbx-config.js';
 
 const BLANK_TEXTURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+k4XcAAAAASUVORK5CYII=';
 const TEXTURE_KEYS = ['map','normalMap','roughnessMap','metalnessMap','aoMap','emissiveMap','alphaMap','bumpMap','displacementMap','lightMap','specularMap','envMap','gradientMap'];
@@ -49,19 +49,23 @@ export function createSaiKungTownFbxRegion(options = {}) {
   const {
     scene, toWorld, terrainHeight, assetUrl, getVillaGroup = () => null,
     getVillaSpawn = () => ({ x: 0, z: 0 }), onStatus = () => {},
-    isTouch = false, settings = {}
+    isTouch = false, settings = {}, registration = SAI_KUNG_TOWN_FBX_REGISTRATION
   } = options;
   if (!scene || typeof toWorld !== 'function' || typeof terrainHeight !== 'function') {
     throw new TypeError('Sai Kung FBX requires scene, toWorld and terrainHeight.');
   }
   const cfg = { ...SAI_KUNG_TOWN_FBX_DEFAULTS, ...settings };
-  const state = { phase: 'idle', root: null, bounds: null, chunks: [], active: false, error: null, promise: null };
+  const registrationValidation = validateSaiKungTownTransform(registration);
+  const state = { phase: registrationValidation.valid ? 'idle' : 'blocked-georeference', root: null, bounds: null, chunks: [], active: false, error: registrationValidation.reason, promise: null };
 
   function report() {
     onStatus({
       phase: state.phase, active: state.active, error: state.error,
       bounds: state.bounds ? { min: state.bounds.min.toArray(), max: state.bounds.max.toArray() } : null,
-      villaPreserved: (() => { const v = getVillaGroup(); return !!v && !!v.parent && v.visible !== false; })()
+      villaPreserved: (() => { const v = getVillaGroup(); return !!v && !!v.parent && v.visible !== false; })(),
+      registrationApproved: registration?.approved === true,
+      registrationValid: registrationValidation.valid,
+      registrationReason: registrationValidation.reason
     });
   }
 
@@ -76,6 +80,7 @@ export function createSaiKungTownFbxRegion(options = {}) {
       state.phase = 'blocked-asset'; state.error = 'Missing assets/sai-kung-town/3.0.fbx'; report(); return null;
     }
     state.phase = 'loading'; state.error = null; report();
+    const villaSpawnBefore = { ...getVillaSpawn() };
     state.promise = (async () => {
       let root = null;
       try {
@@ -138,7 +143,11 @@ export function createSaiKungTownFbxRegion(options = {}) {
         root.visible = false;
         scene.add(root);
         const villa = getVillaGroup();
-        if (villa && (!villa.parent || villa.visible === false)) throw new Error('Villa preservation check failed.');
+        if (!villa || !villa.parent || villa.visible === false) throw new Error('Villa preservation check failed: existing 西貢海灣別墅 must remain visible in the scene.');
+        const villaSpawnAfter = getVillaSpawn();
+        if (!villaSpawnAfter || Math.hypot((villaSpawnAfter.x ?? 0) - (villaSpawnBefore.x ?? 0), (villaSpawnAfter.z ?? 0) - (villaSpawnBefore.z ?? 0)) > 0.001) {
+          throw new Error('Villa spawn preservation check failed.');
+        }
 
         state.root = root; state.bounds = bounds; state.chunks = chunks;
         state.phase = 'loaded'; state.error = null;
@@ -158,7 +167,14 @@ export function createSaiKungTownFbxRegion(options = {}) {
   }
 
   function update(position) {
-    if (!state.root || !position) return false;
+    if (!position) return false;
+    // Automatic loading is impossible until the registration passes the 3 m RMS gate.
+    if (!state.root && state.phase === 'idle' && registrationValidation.valid && registration?.anchorWgs84) {
+      const anchor = toWorld(registration.anchorWgs84.lat, registration.anchorWgs84.lon);
+      if (Math.hypot(position.x - anchor.x, position.z - anchor.z) <= cfg.preloadRadiusMeters) void load(registration);
+      return false;
+    }
+    if (!state.root) return false;
     const pad = cfg.activeBoundsPaddingMeters;
     const active = position.x >= state.bounds.min.x - pad && position.x <= state.bounds.max.x + pad &&
       position.z >= state.bounds.min.z - pad && position.z <= state.bounds.max.z + pad;
@@ -192,6 +208,12 @@ export function createSaiKungTownFbxRegion(options = {}) {
   }
 
   return { load, update, dispose, shouldReplaceChunk, get status() {
-    return { phase: state.phase, active: state.active, error: state.error };
+    return {
+      phase: state.phase, active: state.active, error: state.error,
+      registrationApproved: registration?.approved === true,
+      registrationValid: registrationValidation.valid,
+      registrationReason: registrationValidation.reason,
+      villaPreserved: (() => { const v = getVillaGroup(); return !!v && !!v.parent && v.visible !== false; })()
+    };
   } };
 }
