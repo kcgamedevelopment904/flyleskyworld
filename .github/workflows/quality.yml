@@ -16,12 +16,18 @@ jobs:
           node-version: 22
       - name: Check JavaScript module syntax
         run: |
-          for file in hk-map-3d.js world-map-data.js src/sai-kung-pedestrian.js src/sai-kung-official-transport.js src/p1.js src/p2.js src/p4.js src/hkgtat0-streamer.js src/workers/hkgtat0-chunk.worker.js src/east-kowloon-fbx.js src/building-footprints.js src/public-map-data.js admin.js official-sai-kung-test/app.js procedural-sai-kung-3d/app.js; do
+          for file in hk-map-3d.js world-map-data.js src/sai-kung-pedestrian.js src/sai-kung-official-transport.js src/p1.js src/p2.js src/p4.js src/hkgtat0-streamer.js src/workers/hkgtat0-chunk.worker.js src/east-kowloon-fbx.js src/sai-kung-town-fbx.js src/sai-kung-town-fbx-config.js src/building-footprints.js src/public-map-data.js admin.js official-sai-kung-test/app.js procedural-sai-kung-3d/app.js; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
       - name: Run project smoke checks
         run: node tests/smoke.mjs
+      - name: Test Sai Kung town FBX registration gate
+        run: node tests/sai-kung-town-fbx-config.test.mjs
+      - name: Test Sai Kung town FBX Three.js integration safety
+        run: node tests/sai-kung-town-fbx-integration.mjs
+      - name: Validate physical iPad Safari diagnostic harness
+        run: node tests/sai-kung-ipad-safari-check.test.mjs
       - name: Run public map-data regression checks
         run: node tests/public-map-data.mjs
       - name: Run integrated Sai Kung official 3D overlay checks

@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#08121b">
+  <title>FLYLE｜iPad Safari 實機驗證</title>
+  <style>
+    :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    *{box-sizing:border-box}
+    html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071018}
+    #game{position:fixed;inset:0;width:100%;height:100%;border:0;background:#071018}
+    #toggle{position:fixed;z-index:5;top:max(8px,env(safe-area-inset-top));right:10px;border:1px solid #ffffff35;border-radius:999px;padding:9px 13px;background:#102434eF;color:#fff;font-weight:650}
+    #panel{position:fixed;z-index:4;top:max(8px,env(safe-area-inset-top));left:10px;width:min(390px,calc(100vw - 80px));max-height:72vh;overflow:auto;padding:13px;border:1px solid #ffffff30;border-radius:15px;background:#07131eee;backdrop-filter:blur(14px);box-shadow:0 8px 32px #0009;color:#edf5fa}
+    #panel.hidden{display:none}
+    #panel h1{font-size:16px;margin:0 0 7px}
+    #panel p{font-size:12px;line-height:1.5;margin:5px 0 10px;color:#c4d4df}
+    #status{display:grid;grid-template-columns:1fr;gap:6px;margin:9px 0}
+    .item{display:flex;justify-content:space-between;gap:10px;padding:7px 9px;border-radius:8px;background:#ffffff0c;font-size:12px}
+    .item span:last-child{text-align:right;overflow-wrap:anywhere}
+    .ok{color:#83dfa9}.warn{color:#ffd27b}.bad{color:#ff9e9e}
+    .actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+    button.action{border:1px solid #ffffff2a;border-radius:9px;padding:9px 11px;background:#21465c;color:white;font-size:12px;font-weight:650}
+    button.action.secondary{background:#182631}
+    #instructions{font-size:11px;color:#a9bdca}
+    #panel.compact{width:auto;max-width:calc(100vw - 20px);padding:8px 10px;max-height:none;left:10px;right:10px}
+    #panel.compact h1,#panel.compact p,#panel.compact #status,#panel.compact .actions,#panel.compact #instructions{display:none}
+    #compactResult{display:none;font-size:12px}
+    #panel.compact #compactResult{display:block}
+    @media (orientation:landscape){#panel{max-height:60vh}}
+  </style>
+</head>
+<body>
+  <iframe id="game" title="FLYLE 正式遊戲" src="../index.html" allow="autoplay; fullscreen; gamepad" allowfullscreen></iframe>
+  <button id="toggle" type="button">實機檢查</button>
+  <section id="panel" aria-live="polite">
+    <h1>FLYLE｜iPad Safari 實機驗證</h1>
+    <p>請使用實體 iPad 的 Safari 開啟此頁。先在遊戲內按「點擊進入香港」，再按「5 秒觸控測試」，測試期間用左搖桿及油門／煞車控制車輛。</p>
+    <div id="status"></div>
+    <div class="actions">
+      <button class="action" id="refresh" type="button">重新檢查</button>
+      <button class="action" id="touchTest" type="button">5 秒觸控測試</button>
+      <button class="action secondary" id="copy" type="button">複製診斷報告</button>
+    </div>
+    <p id="instructions">本頁只讀取遊戲診斷資訊，不會移動別墅、改動存檔或自動控制車輛。</p>
+    <div id="compactResult">觸控測試準備中…</div>
+  </section>
+<script>
+(() => {
+  const frame = document.getElementById('game');
+  const panel = document.getElementById('panel');
+  const status = document.getElementById('status');
+  const compactResult = document.getElementById('compactResult');
+  let latest = null;
+  let lastTouchResult = null;
+
+  function deviceInfo() {
+    const ua = navigator.userAgent || '';
+    const ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const safari = /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo/.test(ua);
+    return {
+      userAgent: ua,
+      platform: navigator.platform || '',
+      vendor: navigator.vendor || '',
+      isIOSorIPadOS: ios,
+      isSafari: safari,
+      isRealIPadSafari: ios && safari && /Apple Computer, Inc\./.test(navigator.vendor || ''),
+      maxTouchPoints: navigator.maxTouchPoints || 0,
+      viewport: {width: innerWidth,height: innerHeight,orientation:screen.orientation?.type||'',devicePixelRatio:devicePixelRatio||1},
+      screen: {width:screen.width,height:screen.height}
+    };
+  }
+  function readGame() {
+    try {
+      const w = frame.contentWindow;
+      const d = w && w.FLYLE_DEBUG;
+      if (!d) return {ready:false,reason:'遊戲模組尚未提供 FLYLE_DEBUG；請等待載入完成。'};
+      const villa = d.villaGroup;
+      const spawn = d.villaSpawn;
+      const canvas = w.document.querySelector('#gl');
+      let webgl = false;
+      if (canvas) {
+        const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+        webgl = !!gl && !gl.isContextLost() && gl.drawingBufferWidth > 0 && gl.drawingBufferHeight > 0;
+      }
+      const touch = w.document.querySelector('#touch-controls');
+      return {
+        ready:!!d.G?.ready,
+        started:!!d.G?.started,
+        touchMode:d.G?.touch===true,
+        touchControlsVisible:!!touch && w.getComputedStyle(touch).display!=='none' && w.getComputedStyle(touch).visibility!=='hidden',
+        webgl,
+        canvas:canvas?{width:canvas.width,height:canvas.height}:null,
+        villa:{present:!!villa?.parent,visible:villa?.visible!==false,spawn:spawn?{x:spawn.x,y:spawn.y,z:spawn.z,yaw:spawn.yaw}:null},
+        townFbx:d.saiKungTownFbx||null,
+        officialMap:d.saiKungOfficialData?{
+          loadedChunks:d.saiKungOfficialData.loadedChunks,
+          pedestrianSegments:d.saiKungOfficialData.pedestrianSegments,
+          markings:d.saiKungOfficialData.markingSegments,
+          railings:d.saiKungOfficialData.railingSegments
+        }:null,
+        vehicle:d.playerCar?{
+          speedMps:Number(d.playerCar.speed)||0,
+          x:Number(d.playerCar.pos?.x)||0,
+          z:Number(d.playerCar.pos?.z)||0
+        }:null,
+        pageTitle:w.document.title
+      };
+    } catch(error) {
+      return {ready:false,reason:'無法讀取遊戲狀態：'+String(error)};
+    }
+  }
+  function collect() {
+    latest = {checkedAt:new Date().toISOString(),device:deviceInfo(),game:readGame(),touchTest:lastTouchResult};
+    const rows = [];
+    const add=(name,value,cls='')=>rows.push('<div class="item"><span>'+name+'</span><span class="'+cls+'">'+value+'</span></div>');
+    const dev=latest.device, g=latest.game;
+    add('實體 iPadOS 裝置',dev.isIOSorIPadOS?'已偵測':'未確認',dev.isIOSorIPadOS?'ok':'warn');
+    add('Safari 瀏覽器',dev.isSafari?'已偵測':'未確認',dev.isSafari?'ok':'warn');
+    add('真正 iPad Safari',dev.isRealIPadSafari?'符合裝置特徵':'未能確認',dev.isRealIPadSafari?'ok':'bad');
+    add('觸控點數',String(dev.maxTouchPoints),dev.maxTouchPoints>0?'ok':'bad');
+    add('螢幕／像素比',dev.viewport.width+'×'+dev.viewport.height+' / DPR '+dev.viewport.devicePixelRatio);
+    add('遊戲初始化',g.ready?'完成':'未完成',g.ready?'ok':'warn');
+    add('已進入遊戲',g.started?'是':'否',g.started?'ok':'warn');
+    add('iPad 觸控模式',g.touchMode?'開啟':'未開啟',g.touchMode?'ok':'bad');
+    add('WebGL',g.webgl?'正常':'未正常建立',g.webgl?'ok':'bad');
+    add('西貢海灣別墅',g.villa?.present&&g.villa?.visible?'仍存在且可見':'未通過',g.villa?.present&&g.villa?.visible?'ok':'bad');
+    add('別墅出生點',g.villa?.spawn?('X '+g.villa.spawn.x+' / Z '+g.villa.spawn.z):'未讀取');
+    add('3.0 FBX 配準門',g.townFbx?.phase||'未載入',g.townFbx?.registrationValid?'ok':'warn');
+    add('基礎地圖保護',g.townFbx?.registrationApproved===false?'未授權覆蓋':'待檢查','warn');
+    if(lastTouchResult) add('5 秒觸控移動',lastTouchResult.moved?'偵測到車輛移動':'未偵測到移動',lastTouchResult.moved?'ok':'bad');
+    status.innerHTML=rows.join('');
+    return latest;
+  }
+  document.getElementById('refresh').addEventListener('click',collect);
+  document.getElementById('copy').addEventListener('click',async()=>{
+    const data=collect();
+    const output=JSON.stringify(data,null,2);
+    try { await navigator.clipboard.writeText(output); document.getElementById('copy').textContent='已複製'; }
+    catch(_) { window.prompt('請複製以下實機診斷資料：',output); }
+  });
+  document.getElementById('touchTest').addEventListener('click',()=>{
+    const start=readGame();
+    if(!start.ready||!start.started||!start.vehicle){compactResult.textContent='請先進入遊戲並坐在車內。';panel.classList.add('compact');return;}
+    const before={x:start.vehicle.x,z:start.vehicle.z,speed:start.vehicle.speedMps};
+    panel.classList.add('compact');
+    compactResult.textContent='正在測試：請用遊戲內左搖桿與油門／煞車操控 5 秒…';
+    setTimeout(()=>{
+      const end=readGame().vehicle||{x:before.x,z:before.z,speedMps:before.speed};
+      const moved=Math.hypot(end.x-before.x,end.z-before.z)>0.75||Math.abs(end.speedMps-before.speed)>0.25;
+      lastTouchResult={moved,before,after:end,seconds:5};
+      compactResult.textContent=moved?'5 秒觸控測試：偵測到車輛移動。':'5 秒觸控測試：沒有偵測到車輛移動，請重試。';
+      collect();
+    },5000);
+  });
+  document.getElementById('toggle').addEventListener('click',()=>{
+    panel.classList.toggle('hidden');
+    panel.classList.remove('compact');
+  });
+  frame.addEventListener('load',collect);
+  setInterval(collect,1500);
+  collect();
+})();
+</script>
+</body>
+</html>

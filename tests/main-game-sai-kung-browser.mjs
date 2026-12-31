@@ -33,7 +33,10 @@ async function check(profile,browser,contextOptions,isTouch){
  const allChunksLoaded=mapStable&&mapStableAgain;
  const before=await page.evaluate(()=>{const d=window.FLYLE_DEBUG;return{
   ready:d.G.ready,started:d.G.started,touch:d.G.touch,dem:d.demStatus,official:d.saiKungOfficialData,
-  roads:d.roadSurfaceAudit,activeChunkKeys:[...d.chunks.keys()],
+  roads:d.roadSurfaceAudit,townFbx:d.saiKungTownFbx,
+  villa:{present:!!d.villaGroup?.parent,visible:d.villaGroup?.visible!==false,spawn:{...d.villaSpawn}},
+  hiddenBaseChunks:[...d.chunks.values()].filter(c=>!c.group.visible).map(c=>c.key),
+  activeChunkKeys:[...d.chunks.keys()],
   activeChunks:[...d.chunks.values()].map(c=>({key:c.key,cx:c.cx,cz:c.cz,ped:!!c.saiKungOfficialPedestrian,td:!!c.saiKungOfficialTransport})),
   viewport:{width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth}
  };});
@@ -55,7 +58,10 @@ async function check(profile,browser,contextOptions,isTouch){
    renderer:{calls:d.renderer.info.render.calls,triangles:d.renderer.info.render.triangles},
    webgl:(()=>{const canvas=document.querySelector('#gl');const gl=canvas?.getContext('webgl2')||canvas?.getContext('webgl');return !!gl&&!gl.isContextLost()&&gl.drawingBufferWidth>0&&gl.drawingBufferHeight>0;})(),
    canvas:{width:document.querySelector('#gl').width,height:document.querySelector('#gl').height},
-   dem:d.demStatus,official:d.saiKungOfficialData,roads:d.roadSurfaceAudit};
+   dem:d.demStatus,official:d.saiKungOfficialData,roads:d.roadSurfaceAudit,
+   townFbx:d.saiKungTownFbx,
+   villa:{present:!!d.villaGroup?.parent,visible:d.villaGroup?.visible!==false,spawn:{...d.villaSpawn}},
+   hiddenBaseChunks:[...d.chunks.values()].filter(c=>!c.group.visible).map(c=>c.key)};
  });
  const screenshot=isTouch?'ipad-webkit.png':'desktop-chromium.png';
  await page.screenshot({path:path.join(out,screenshot),fullPage:true}).catch(()=>{});
@@ -63,6 +69,10 @@ async function check(profile,browser,contextOptions,isTouch){
  await writeFile(path.join(out,isTouch?'ipad-webkit-diagnostics.json':'desktop-chromium-diagnostics.json'),JSON.stringify(diagnostic,null,2));
  const checks=[
   [before.ready===true,'main game reached ready state'],
+  [before.townFbx?.phase==='blocked-georeference'&&before.townFbx.registrationValid===false,'unregistered town FBX remains safely blocked'],
+  [before.townFbx?.registrationApproved===false,'production georeference has not been falsely approved'],
+  [before.villa.present===true&&before.villa.visible===true,'original Sai Kung villa remains present and visible'],
+  [before.hiddenBaseChunks.length===0,'base map chunks are not hidden by the unregistered FBX'],
   [before.official.loadedChunks===4&&allChunksLoaded,'all four official chunks loaded'],
   [before.official.pedestrianFeatures===5649&&before.official.pedestrianSegments>5000,'official 3D pedestrian paths present'],
   [before.official.markingSegments===2690&&before.official.railingSegments===2799,'official transport markings and railings present'],
@@ -73,6 +83,10 @@ async function check(profile,browser,contextOptions,isTouch){
   [before.viewport.scrollWidth<=before.viewport.width+1,'no horizontal viewport overflow'],
   [errors.length===0,'no JavaScript page errors'],
   [after.started===true&&after.hudVisible===true,'player entered game and HUD became visible'],
+  [after.townFbx?.phase==='blocked-georeference'&&after.townFbx.registrationValid===false,'town FBX remains blocked after game start'],
+  [after.villa.present===true&&after.villa.visible===true,'villa remains visible after entering the game'],
+  [after.villa.spawn.x===before.villa.spawn.x&&after.villa.spawn.z===before.villa.spawn.z,'villa spawn coordinates remain unchanged'],
+  [after.hiddenBaseChunks.length===0,'base map chunks remain visible after entering the game'],
   [after.scene.visibleMeshCount>10&&after.scene.triangleCount>1000,'3D scene contains visible rendered meshes and triangles'],
   [after.official.loadedChunks===4&&after.official.verticalCalibration?.length===4&&after.official.verticalCalibration.every(x=>x.calibrated),'all official overlays remain loaded after entering the game'],
   [after.roads.meshCount>0&&after.roads.sampleCount>100&&Number.isFinite(after.roads.maxAbsoluteResidualM)&&after.roads.maxAbsoluteResidualM<.005,'road surface remains conformant after entering the game'],
