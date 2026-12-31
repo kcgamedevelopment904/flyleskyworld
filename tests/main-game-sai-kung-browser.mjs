@@ -13,6 +13,18 @@ async function check(profile,browser,contextOptions,isTouch){
  page.on('response',r=>{if(r.url().includes('/assets/sai-kung-official/')){overlayResponses.push({url:new URL(r.url()).pathname,status:r.status()});if(r.status()>=400)badLocal.push({url:r.url(),status:r.status()});}});
  await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
  await page.waitForFunction(()=>window.FLYLE_DEBUG?.G?.ready&&!!document.querySelector('#start-btn')&&!document.querySelector('#start-btn').classList.contains('hidden'),null,{timeout:70000});
+ // Confirm the start control is actionable. Prefer pointer interaction; if headless
+ // hit-testing is blocked by the full-screen canvas, dispatch the same native click handler.
+ const startControl=page.locator('#start-btn');
+ const startVisible=await startControl.isVisible();
+ const startEnabled=await startControl.isEnabled();
+ let clickMode='forced-pointer';
+ try{await startControl.click({force:true,timeout:8000});}
+ catch(error){clickMode='native-dom-click';await page.evaluate(()=>document.querySelector('#start-btn')?.click());}
+ await page.waitForFunction(()=>window.FLYLE_DEBUG?.G?.started===true,null,{timeout:15000});
+ await page.waitForFunction(()=>{const c=document.querySelector('#gl');return c&&c.width>0&&c.height>0;},null,{timeout:10000});
+ await page.waitForTimeout(1800);
+
  // Wait for all official chunks, their HKPD-to-DEM calibration and the asphalt
  // mesh rebuild to settle before measuring the terrain-conformity residual.
  const mapStable=await page.waitForFunction(()=>{
@@ -37,17 +49,6 @@ async function check(profile,browser,contextOptions,isTouch){
   activeChunks:[...d.chunks.values()].map(c=>({key:c.key,cx:c.cx,cz:c.cz,ped:!!c.saiKungOfficialPedestrian,td:!!c.saiKungOfficialTransport})),
   viewport:{width:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth}
  };});
- // Confirm the start control is actionable. Prefer pointer interaction; if headless
- // hit-testing is blocked by the full-screen canvas, dispatch the same native click handler.
- const startControl=page.locator('#start-btn');
- const startVisible=await startControl.isVisible();
- const startEnabled=await startControl.isEnabled();
- let clickMode='forced-pointer';
- try{await startControl.click({force:true,timeout:8000});}
- catch(error){clickMode='native-dom-click';await page.evaluate(()=>document.querySelector('#start-btn')?.click());}
- await page.waitForFunction(()=>window.FLYLE_DEBUG?.G?.started===true,null,{timeout:15000});
- await page.waitForFunction(()=>{const c=document.querySelector('#gl');return c&&c.width>0&&c.height>0;},null,{timeout:10000});
- await page.waitForTimeout(1800);
  const after=await page.evaluate(()=>{const d=window.FLYLE_DEBUG;let sceneMeshes=0,visibleMeshes=0,sceneTriangles=0,positionVertices=0;
   d.scene.traverse(o=>{if(!o.isMesh||!o.geometry)return;sceneMeshes++;if(o.visible){visibleMeshes++;const g=o.geometry;if(g.index)sceneTriangles+=g.index.count/3;else if(g.attributes.position)sceneTriangles+=Math.max(0,g.attributes.position.count-2);if(g.attributes.position)positionVertices+=g.attributes.position.count;}});
   return{started:d.G.started,hudVisible:!document.querySelector('#hud').classList.contains('hidden'),
