@@ -26,6 +26,8 @@ jobs:
         run: node tests/sai-kung-town-fbx-config.test.mjs
       - name: Test Sai Kung town FBX Three.js integration safety
         run: node tests/sai-kung-town-fbx-integration.mjs
+      - name: Validate physical iPad Safari diagnostic harness
+        run: node tests/sai-kung-ipad-safari-check.test.mjs
       - name: Run public map-data regression checks
         run: node tests/public-map-data.mjs
       - name: Run integrated Sai Kung official 3D overlay checks
