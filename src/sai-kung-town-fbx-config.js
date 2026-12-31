@@ -1,9 +1,9 @@
 /**
  * FLYLE Sai Kung town FBX registration contract.
- * No placement is accepted until three independent controls are registered.
+ * No placement is accepted until three independent official controls fit.
  */
 export const SAI_KUNG_TOWN_FBX_DEFAULTS = Object.freeze({
-  assetPath: '../assets/sai-kung-town/3.0.fbx',
+  assetPath: './assets/sai-kung-town/3.0.fbx',
   rootUnitScale: 0.01,
   preloadRadiusMeters: 3200,
   activeBoundsPaddingMeters: 120,
@@ -12,6 +12,22 @@ export const SAI_KUNG_TOWN_FBX_DEFAULTS = Object.freeze({
   replaceBaseChunks: false,
   excludeFbxTerrainAndSea: true,
   useExternalTextures: false
+});
+
+/**
+ * Current official-control audit is preliminary and fails the 3 m RMS gate.
+ * Keep this false until all matched features are independently verified.
+ */
+export const SAI_KUNG_TOWN_FBX_REGISTRATION = Object.freeze({
+  approved: false,
+  anchorNode: 'SK_Landmark_TinHau_Temple',
+  anchorWgs84: null,
+  scale: null,
+  yawRad: null,
+  registrationRmsMeters: 49.3,
+  controlPointCount: 3,
+  auditStatus: 'blocked-preliminary-control-fit',
+  auditNote: 'Preliminary three-control similarity fit is about 49.3 m RMS; provisional pier-cluster matches are not approved as a production georeference.'
 });
 
 export function validateSaiKungTownTransform(transform) {
