@@ -8,6 +8,8 @@ import { eastKowloonBuildingBudget, prioritizeEastKowloonBuildings } from './src
 import { generateProceduralBuildings, prioritizeSaiKungBuildings } from './src/city-generation.js';
 import { projectBuildingFootprint, polygonSelfIntersects } from './src/building-footprints.js';
 import { buildSaiKungSidewalks, saiKungLandmarksForChunk, buildSaiKungWindowPlacements } from './src/saikung-streetscape.js';
+import { buildSaiKungPedestrianGroup } from './src/sai-kung-pedestrian.js';
+import { buildSaiKungOfficialTransportGroup } from './src/sai-kung-official-transport.js';
 import { createEastKowloonFbxRegion } from './src/east-kowloon-fbx.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -694,6 +696,14 @@ function buildPuddles() {
 // Part 2 · 2km 地圖資料瓦片 + 800m 可視分塊串流、真實路網／建築
 // ===========================================================================
 const CHUNK = 800;
+const SAI_KUNG_OFFICIAL_BBOX = { west: 114.264, south: 22.376, east: 114.279, north: 22.388 };
+const SAI_KUNG_OFFICIAL_CHUNKS = new Set(['-1,-1','-1,0','0,-1','0,0']);
+function inSaiKungOfficialCoverage(lat, lon) {
+  return lat >= SAI_KUNG_OFFICIAL_BBOX.south && lat <= SAI_KUNG_OFFICIAL_BBOX.north &&
+    lon >= SAI_KUNG_OFFICIAL_BBOX.west && lon <= SAI_KUNG_OFFICIAL_BBOX.east;
+}
+function isSaiKungOfficialChunk(cx, cz) { return SAI_KUNG_OFFICIAL_CHUNKS.has(chunkKey(cx, cz)); }
+const saiKungOfficialDataStatus = { requests: 0, failedAssets: 0, errors: [] };
 
 // HKGTAT0 asset streaming is wired into the existing 800m chunk lifecycle,
 // but remains disabled until source licensing and geospatial metadata are verified.
@@ -915,7 +925,9 @@ function makeRoadMesh(segs) {
       junctions.get(key).roads.push({ s, inwardX, inwardZ });
     }
     // 主要道路：雙黃中心線及兩側白色路緣線，均逐段貼合 DEM 高程。
-    if (s.major && len > 6) {
+    const markingMidpoint = proj.toLatLon((s.ax + s.bx) * 0.5, (s.az + s.bz) * 0.5);
+    const officialMarkingsCoverSegment = inSaiKungOfficialCoverage(markingMidpoint.lat, markingMidpoint.lon);
+    if (s.major && len > 6 && !officialMarkingsCoverSegment) {
       const steps = Math.max(1, Math.ceil(len / 8));
       // Hong Kong road centre lines use white broken markings, not double-yellow centre lines.
       const dashSpacing = 9, dashLength = 3.6;
@@ -975,7 +987,8 @@ function makeRoadMesh(segs) {
     const unique = new Map();
     for (const link of node.roads) unique.set(link.s, link);
     const links = [...unique.values()];
-    if (links.length < 3) continue;
+    const junctionGeo = proj.toLatLon(node.x, node.z);
+    if (links.length < 3 || inSaiKungOfficialCoverage(junctionGeo.lat, junctionGeo.lon)) continue;
     links.sort((a, b) => a.s.w - b.s.w);
     const road = links[0], width = Math.min(4.4, road.s.w * 0.43);
     for (let stripe = 0; stripe < 6; stripe++) {
@@ -990,7 +1003,7 @@ function makeRoadMesh(segs) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-    const mesh = new THREE.Mesh(g, MAT.asphalt); mesh.receiveShadow = true; group.add(mesh);
+    const mesh = new THREE.Mesh(g, MAT.asphalt); mesh.receiveShadow = true; mesh.userData.roadSurface = true; group.add(mesh);
   }
   if (yPos.length) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(yPos, 3));
@@ -1491,9 +1504,83 @@ function buildChunk(cx, cz) {
   if (saikungChunkCenter && inSaikung(saikungChunkCenter.lat, saikungChunkCenter.lon)) makeSaiKungLandmarkSigns(group, cx, cz);
   scene.add(group);
   chunks.set(key, ch);
+  if (isSaiKungOfficialChunk(cx, cz)) loadSaiKungOfficialChunk(cx, cz, ch);
   streamHKGTAT0Chunk(cx, cz, group);
   return ch;
 }
+
+async function loadSaiKungOfficialChunk(cx, cz, chunk) {
+  const key = chunkKey(cx, cz);
+  if (!isSaiKungOfficialChunk(cx, cz)) return;
+  const loadAsset = async (kind, filename, build) => {
+    saiKungOfficialDataStatus.requests++;
+    try {
+      const response = await fetch(`./assets/sai-kung-official/${kind}/chunks/${filename}`, { cache: 'force-cache' });
+      if (!response.ok) throw new Error(`${kind} ${filename}: HTTP ${response.status}`);
+      const payload = await response.json();
+      if (chunks.get(key) !== chunk) return null;
+      const overlay = build(payload);
+      chunk.group.add(overlay);
+      return overlay;
+    } catch (error) {
+      saiKungOfficialDataStatus.failedAssets++;
+      const message = String(error && error.message ? error.message : error).slice(0, 180);
+      saiKungOfficialDataStatus.errors.push({ chunk: key, kind, message });
+      if (saiKungOfficialDataStatus.errors.length > 20) saiKungOfficialDataStatus.errors.shift();
+      console.warn('[FLYLE Sai Kung official map]', key, kind, message);
+      return null;
+    }
+  };
+  const filename = `${cx}_${cz}.json`;
+  const [pedestrian, transport] = await Promise.all([
+    loadAsset('pedestrian-network', filename, payload =>
+      buildSaiKungPedestrianGroup(THREE, payload, (x, z) => { const p = proj.toLatLon(x, z); return sampleElevation(p.lat, p.lon); }, { cx, cz })),
+    loadAsset('transport-chunks', filename, payload =>
+      buildSaiKungOfficialTransportGroup(THREE, payload, (x, z) => terrainHeight(x, z), { cx, cz }))
+  ]);
+  if (chunks.get(key) !== chunk) return;
+  chunk.saiKungOfficialPedestrian = pedestrian?.userData?.saiKungPedestrian || null;
+  chunk.saiKungOfficialTransport = transport?.userData?.saiKungOfficialTransport || null;
+}
+function getSaiKungOfficialDataStatus() {
+  const loaded = [...chunks.values()].filter(ch => ch.saiKungOfficialPedestrian || ch.saiKungOfficialTransport);
+  return {
+    requests: saiKungOfficialDataStatus.requests,
+    failedAssets: saiKungOfficialDataStatus.failedAssets,
+    errors: [...saiKungOfficialDataStatus.errors],
+    loadedChunks: loaded.length,
+    pedestrianFeatures: loaded.reduce((n, ch) => n + (ch.saiKungOfficialPedestrian?.featureCount || 0), 0),
+    pedestrianSegments: loaded.reduce((n, ch) => n + (ch.saiKungOfficialPedestrian?.renderedSegments || 0), 0),
+    markingSegments: loaded.reduce((n, ch) => n + (ch.saiKungOfficialTransport?.markingFeatureSegments || 0), 0),
+    railingSegments: loaded.reduce((n, ch) => n + (ch.saiKungOfficialTransport?.railingFeatureSegments || 0), 0),
+    verticalCalibration: loaded.map(ch => ({ chunk: [ch.cx, ch.cz], ...(ch.saiKungOfficialPedestrian?.verticalCalibration || { calibrated: false, reason: 'no pedestrian layer loaded' }) })),
+    chunks: loaded.map(ch => ({ chunk: [ch.cx, ch.cz], pedestrian: ch.saiKungOfficialPedestrian, transport: ch.saiKungOfficialTransport }))
+  };
+}
+function getSaiKungRoadSurfaceAudit() {
+  const residuals = [];
+  let meshCount = 0;
+  for (const ch of chunks.values()) {
+    ch.group.traverse((object) => {
+      if (!object.userData?.roadSurface || !object.geometry?.attributes?.position) return;
+      meshCount++;
+      const position = object.geometry.attributes.position;
+      const stride = Math.max(1, Math.floor(position.count / 180));
+      for (let i = 0; i < position.count; i += stride) {
+        const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+        residuals.push(Math.abs(y - (terrainHeight(x, z) + 0.055)));
+      }
+    });
+  }
+  return {
+    meshCount,
+    sampleCount: residuals.length,
+    maxAbsoluteResidualM: residuals.length ? Math.max(...residuals) : null,
+    meanAbsoluteResidualM: residuals.length ? residuals.reduce((sum, v) => sum + v, 0) / residuals.length : null,
+    roadSurfaceLiftAboveTerrainM: 0.055
+  };
+}
+
 function disposeChunk(ch) {
   cancelHKGTAT0Chunk(ch.cx, ch.cz);
   scene.remove(ch.group);
@@ -4525,6 +4612,8 @@ window.FLYLE_DEBUG = {
   get towState() { return towState; }, updateTowTruck,
   get camera() { return camera; }, get scene() { return scene; }, get renderer() { return renderer; },
   get chunks() { return chunks; }, get driveway() { return drivewaySamples; },
+  get saiKungOfficialData() { return getSaiKungOfficialDataStatus(); },
+  get roadSurfaceAudit() { return getSaiKungRoadSurfaceAudit(); },
   get eastKowloonFbx() { return eastKowloonFbxRegion.status; },
   get terrain() { return terrainMesh; }, togglePhone, openCamera, closeCamera, setWeather,
   openWorldMap, closeWorldMap, startFlight, landAtAirport, resetToVilla, callTowTruck,

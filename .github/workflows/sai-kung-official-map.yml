@@ -9,6 +9,8 @@ on:
       - "scripts/download-sai-kung-official-map.py"
       - "scripts/build-sai-kung-official-map.py"
       - "scripts/build-sai-kung-ib1000.py"
+      - "scripts/build-sai-kung-pedestrian-network.py"
+      - "scripts/build-sai-kung-official-transport-chunks.py"
       - "tests/test_sai_kung_official_map_download.py"
       - "tests/test_sai_kung_official_map_build.py"
       - "tests/test_sai_kung_ib1000_build.py"
@@ -89,11 +91,17 @@ jobs:
           python -m pip install --disable-pip-version-check geopandas pyogrio shapely pyproj
           python -m unittest discover -s tests -p "test_sai_kung_ib1000_build.py"
           python scripts/build-sai-kung-ib1000.py --source-dir build/sai-kung-official/raw/ib1000 --manifest data/sai-kung-official/source-manifest.json --output build/sai-kung-official/ib1000-cropped --sheets ""
+      - name: Build FLYLE 800 m Sai Kung pedestrian and TD transport chunks
+        if: always()
+        run: |
+          python -m pip install --disable-pip-version-check pyproj
+          python scripts/build-sai-kung-pedestrian-network.py --output build/sai-kung-official/pedestrian-chunks
+          python scripts/build-sai-kung-official-transport-chunks.py --input-dir build/sai-kung-official/cropped --output build/sai-kung-official/transport-chunks
       - name: Publish verified static vector data to the isolated branch
         if: success()
         run: |
           set -euo pipefail
-          mkdir -p assets/sai-kung-official/ib1000/layers assets/sai-kung-official/transport-department
+          mkdir -p assets/sai-kung-official/ib1000/layers assets/sai-kung-official/transport-department assets/sai-kung-official/pedestrian-network/chunks assets/sai-kung-official/transport-chunks/chunks
           cp build/sai-kung-official/ib1000-cropped/layers/*.geojson assets/sai-kung-official/ib1000/layers/
           cp build/sai-kung-official/ib1000-cropped/ib1000-build-report.json assets/sai-kung-official/ib1000/
           cp build/sai-kung-official/cropped/road-markings.geojson assets/sai-kung-official/transport-department/
@@ -104,6 +112,12 @@ jobs:
           cp build/sai-kung-official/cropped/yellow-box.geojson assets/sai-kung-official/transport-department/
           cp build/sai-kung-official/cropped/cycle-tracks.geojson assets/sai-kung-official/transport-department/
           cp build/sai-kung-official/cropped/map-build-report.json assets/sai-kung-official/transport-department/
+          cp build/sai-kung-official/pedestrian-chunks/chunks/*.json assets/sai-kung-official/pedestrian-network/chunks/
+          cp build/sai-kung-official/pedestrian-chunks/manifest.json assets/sai-kung-official/pedestrian-network/
+          cp build/sai-kung-official/pedestrian-chunks/build-report.json assets/sai-kung-official/pedestrian-network/
+          cp build/sai-kung-official/transport-chunks/chunks/*.json assets/sai-kung-official/transport-chunks/chunks/
+          cp build/sai-kung-official/transport-chunks/manifest.json assets/sai-kung-official/transport-chunks/
+          cp build/sai-kung-official/transport-chunks/build-report.json assets/sai-kung-official/transport-chunks/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add assets/sai-kung-official/
@@ -127,6 +141,16 @@ jobs:
         with:
           name: sai-kung-ib1000-priority
           path: build/sai-kung-official/ib1000-cropped/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload Sai Kung pedestrian and transport chunk audits
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sai-kung-official-game-chunks
+          path: |
+            build/sai-kung-official/pedestrian-chunks/
+            build/sai-kung-official/transport-chunks/
           if-no-files-found: ignore
           retention-days: 7
       - name: Upload raw map sources and download report

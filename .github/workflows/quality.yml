@@ -16,7 +16,7 @@ jobs:
           node-version: 22
       - name: Check JavaScript module syntax
         run: |
-          for file in hk-map-3d.js world-map-data.js src/p1.js src/p2.js src/p4.js src/hkgtat0-streamer.js src/workers/hkgtat0-chunk.worker.js src/east-kowloon-fbx.js src/building-footprints.js src/public-map-data.js admin.js official-sai-kung-test/app.js procedural-sai-kung-3d/app.js; do
+          for file in hk-map-3d.js world-map-data.js src/sai-kung-pedestrian.js src/sai-kung-official-transport.js src/p1.js src/p2.js src/p4.js src/hkgtat0-streamer.js src/workers/hkgtat0-chunk.worker.js src/east-kowloon-fbx.js src/building-footprints.js src/public-map-data.js admin.js official-sai-kung-test/app.js procedural-sai-kung-3d/app.js; do
             echo "Checking $file"
             node --input-type=module --check < "$file"
           done
@@ -24,6 +24,16 @@ jobs:
         run: node tests/smoke.mjs
       - name: Run public map-data regression checks
         run: node tests/public-map-data.mjs
+      - name: Run integrated Sai Kung official 3D overlay checks
+        run: node tests/sai-kung-official-integration.mjs
+      - name: Set up Python for GIS builder tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test Sai Kung pedestrian-network chunk builder
+        run: |
+          python -m pip install --disable-pip-version-check pyproj
+          python -m unittest discover -s tests -p 'test_sai_kung_pedestrian_network.py'
       - name: Run Supabase version catalogue checks
         run: node tests/version-catalog.mjs
       - name: Run East Kowloon FBX integration checks
@@ -53,6 +63,16 @@ jobs:
           npx playwright install --with-deps chromium webkit
       - name: Verify the main FLYLE game startup in Chromium
         run: node tests/main-game-startup-browser.mjs
+      - name: Test integrated official Sai Kung game on desktop and iPad WebKit
+        run: node tests/main-game-sai-kung-browser.mjs
+      - name: Upload integrated main-game Sai Kung diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: main-game-sai-kung-browser
+          path: .artifacts/main-game-sai-kung/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload main FLYLE startup diagnostics
         if: always()
         uses: actions/upload-artifact@v4
