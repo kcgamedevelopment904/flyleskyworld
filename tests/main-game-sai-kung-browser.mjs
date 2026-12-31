@@ -13,7 +13,24 @@ async function check(profile,browser,contextOptions,isTouch){
  page.on('response',r=>{if(r.url().includes('/assets/sai-kung-official/')){overlayResponses.push({url:new URL(r.url()).pathname,status:r.status()});if(r.status()>=400)badLocal.push({url:r.url(),status:r.status()});}});
  await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
  await page.waitForFunction(()=>window.FLYLE_DEBUG?.G?.ready&&!!document.querySelector('#start-btn')&&!document.querySelector('#start-btn').classList.contains('hidden'),null,{timeout:70000});
- const allChunksLoaded=await page.waitForFunction(()=>window.FLYLE_DEBUG?.saiKungOfficialData?.loadedChunks===4,null,{timeout:50000}).then(()=>true).catch(()=>false);
+ // Wait for all official chunks, their HKPD-to-DEM calibration and the asphalt
+ // mesh rebuild to settle before measuring the terrain-conformity residual.
+ const mapStable=await page.waitForFunction(()=>{
+  const d=window.FLYLE_DEBUG;if(!d?.G?.ready)return false;
+  const o=d.saiKungOfficialData,dem=d.demStatus,road=d.roadSurfaceAudit;
+  return o?.loadedChunks===4&&o.pedestrianFeatures===5649&&
+   o.verticalCalibration?.length===4&&o.verticalCalibration.every(x=>x.calibrated)&&
+   dem?.routeCovered===true&&dem.pendingRouteTiles?.length===0&&dem.pendingRefresh===false&&
+   road?.meshCount>0&&road.sampleCount>100&&Number.isFinite(road.maxAbsoluteResidualM)&&road.maxAbsoluteResidualM<0.005;
+ },null,{timeout:90000}).then(()=>true).catch(()=>false);
+ // Ensure the same map state persists after a short quiet interval.
+ await page.waitForTimeout(1200);
+ const mapStableAgain=await page.evaluate(()=>{const d=window.FLYLE_DEBUG,o=d?.saiKungOfficialData,dem=d?.demStatus,r=d?.roadSurfaceAudit;
+  return !!o&&o.loadedChunks===4&&o.pedestrianFeatures===5649&&o.verticalCalibration?.length===4&&
+   o.verticalCalibration.every(x=>x.calibrated)&&dem?.routeCovered===true&&dem.pendingRouteTiles?.length===0&&dem.pendingRefresh===false&&
+   r?.meshCount>0&&r.sampleCount>100&&Number.isFinite(r.maxAbsoluteResidualM)&&r.maxAbsoluteResidualM<0.005;
+ });
+ const allChunksLoaded=mapStable&&mapStableAgain;
  const before=await page.evaluate(()=>{const d=window.FLYLE_DEBUG;return{
   ready:d.G.ready,started:d.G.started,touch:d.G.touch,dem:d.demStatus,official:d.saiKungOfficialData,
   roads:d.roadSurfaceAudit,activeChunkKeys:[...d.chunks.keys()],
@@ -38,7 +55,7 @@ async function check(profile,browser,contextOptions,isTouch){
    renderer:{calls:d.renderer.info.render.calls,triangles:d.renderer.info.render.triangles},
    webgl:(()=>{const canvas=document.querySelector('#gl');const gl=canvas?.getContext('webgl2')||canvas?.getContext('webgl');return !!gl&&!gl.isContextLost()&&gl.drawingBufferWidth>0&&gl.drawingBufferHeight>0;})(),
    canvas:{width:document.querySelector('#gl').width,height:document.querySelector('#gl').height},
-   official:d.saiKungOfficialData,roads:d.roadSurfaceAudit};
+   dem:d.demStatus,official:d.saiKungOfficialData,roads:d.roadSurfaceAudit};
  });
  const screenshot=isTouch?'ipad-webkit.png':'desktop-chromium.png';
  await page.screenshot({path:path.join(out,screenshot),fullPage:true}).catch(()=>{});
@@ -50,13 +67,15 @@ async function check(profile,browser,contextOptions,isTouch){
   [before.official.pedestrianFeatures===5649&&before.official.pedestrianSegments>5000,'official 3D pedestrian paths present'],
   [before.official.markingSegments===2690&&before.official.railingSegments===2799,'official transport markings and railings present'],
   [before.official.failedAssets===0&&badLocal.length===0,'no local official asset errors'],
-  [before.official.verticalCalibration.length===4&&before.official.verticalCalibration.every(x=>x.calibrated),'all four HKPD/DEM vertical offsets calibrated'],
+  [allChunksLoaded&&before.official.verticalCalibration.length===4&&before.official.verticalCalibration.every(x=>x.calibrated),'all four HKPD/DEM vertical offsets calibrated after DEM refresh'],
   [before.roads.meshCount>0&&before.roads.sampleCount>100,'asphalt road surfaces available for terrain comparison'],
-  [Number.isFinite(before.roads.maxAbsoluteResidualM)&&before.roads.maxAbsoluteResidualM<.005,'road/terrain vertical residual below 5 mm'],
+  [allChunksLoaded&&Number.isFinite(before.roads.maxAbsoluteResidualM)&&before.roads.maxAbsoluteResidualM<.005,'road/terrain vertical residual below 5 mm after DEM refresh'],
   [before.viewport.scrollWidth<=before.viewport.width+1,'no horizontal viewport overflow'],
   [errors.length===0,'no JavaScript page errors'],
   [after.started===true&&after.hudVisible===true,'player entered game and HUD became visible'],
   [after.scene.visibleMeshCount>10&&after.scene.triangleCount>1000,'3D scene contains visible rendered meshes and triangles'],
+  [after.official.loadedChunks===4&&after.official.verticalCalibration?.length===4&&after.official.verticalCalibration.every(x=>x.calibrated),'all official overlays remain loaded after entering the game'],
+  [after.roads.meshCount>0&&after.roads.sampleCount>100&&Number.isFinite(after.roads.maxAbsoluteResidualM)&&after.roads.maxAbsoluteResidualM<.005,'road surface remains conformant after entering the game'],
   [after.webgl===true,'WebGL drawing context is active and not lost'],
   [after.canvas.width>0&&after.canvas.height>0,'WebGL canvas has a valid drawing size']
  ];

@@ -380,8 +380,16 @@ buildSeaGrid();
 // Optional AWS Terrain Tiles (Terrarium). The route tile is loaded first and exposed in FLYLE_DEBUG.
 const elevationTiles = new Map(), elevationPending = new Map(), elevationTileFailures = new Map();
 let elevationCenterKey = '', elevationRetryTimer = null, elevationSource = 'procedural fallback · DEM not yet verified', elevationRefreshPending = false;
-function refreshElevationWorld() {
-  if (!G.ready || !elevationTiles.size) { elevationRefreshPending = true; return; }
+let elevationWorldRefreshCount = 0, lastElevationRefreshNewTileCount = 0, pendingElevationNewTileCount = 0;
+function refreshElevationWorld(newTileCount = 0) {
+  if (!G.ready || !elevationTiles.size) {
+    elevationRefreshPending = true;
+    pendingElevationNewTileCount += Math.max(0, Number(newTileCount) || 0);
+    return;
+  }
+  elevationWorldRefreshCount++;
+  lastElevationRefreshNewTileCount = Math.max(0, Number(newTileCount) || pendingElevationNewTileCount);
+  pendingElevationNewTileCount = 0;
   // Rebuild the villa and its private driveway first: their height samples must
   // use the newly loaded DEM rather than the procedural fallback used at boot.
   if (villaGroup) buildVilla();
@@ -463,6 +471,7 @@ async function loadElevationNeighborhood(lat, lon, radius = 3) {
   if (center === elevationCenterKey) return;
   if (elevationRetryTimer) { clearTimeout(elevationRetryTimer); elevationRetryTimer = null; }
   elevationCenterKey = center;
+  const tileCountBeforeLoad = elevationTiles.size;
   const jobs = [], queued = new Set();
   // Prioritise every unique tile touched by the villa-to-town drive before
   // spending requests on the surrounding background neighborhood.
@@ -498,16 +507,24 @@ async function loadElevationNeighborhood(lat, lon, radius = 3) {
     return `${routeTile.z}/${routeTile.x}/${routeTile.y}`;
   }))];
   const routeCovered = routeTileKeys.every(key => elevationTiles.has(key));
+  const newlyLoadedTileCount = Math.max(0, elevationTiles.size - tileCountBeforeLoad);
   elevationSource = routeCovered ? 'AWS Terrarium DEM · Sai Kung route covered' :
     loaded > 0 ? 'partial AWS DEM · Sai Kung route using fallback' : 'procedural fallback · Sai Kung route DEM unavailable';
-  if (loaded > 0) {
+  // Only rebuild the world when new DEM pixels have actually entered the cache.
+  // Failed-tile retries can otherwise repeatedly dispose and recreate every
+  // active chunk even though no terrain height has changed.
+  const refreshRequired = newlyLoadedTileCount > 0 || (elevationRefreshPending && G.ready && elevationTiles.size > 0);
+  if (refreshRequired && (loaded > 0 || elevationRefreshPending)) {
     if ($('load-label') && !G.ready && !startupFailed) $('load-label').textContent = routeCovered ?
       '西貢別墅至市中心實測高程已載入' : '西貢部分高程已載入；主路線暫用備援地形';
     if (G.ready && typeof buildTerrain === 'function') {
-      refreshElevationWorld();
+      refreshElevationWorld(newlyLoadedTileCount);
       toast(routeCovered ? '⛰️ 西貢別墅至市中心實測高程已套用。' :
         '⛰️ 部分 DEM 已載入；西貢主路線仍使用備援地形。', routeCovered ? 'good' : 'warn');
-    } else elevationRefreshPending = true;
+    } else {
+      elevationRefreshPending = true;
+      pendingElevationNewTileCount += newlyLoadedTileCount;
+    }
   }
   if (failed > 0) {
     elevationRetryTimer = setTimeout(() => {
@@ -540,6 +557,10 @@ function getSaiKungDemStatus() {
     pendingRouteTiles: pending,
     missingRouteTiles: missing,
     failedRouteTiles: missing.filter(key => elevationTileFailures.has(key)).map(key => ({ key, error: elevationTileFailures.get(key) })),
+    worldRefreshCount: elevationWorldRefreshCount,
+    lastRefreshNewTileCount: lastElevationRefreshNewTileCount,
+    pendingRefresh: elevationRefreshPending,
+    pendingNewTileCount: pendingElevationNewTileCount,
     checkpoints: SAIKUNG_TERRAIN_ROUTE.map(([lat, lon]) => ({
       lat, lon,
       tile: (() => { const t = elevationTileXY(lat, lon); return `${t.z}/${t.x}/${t.y}`; })(),
@@ -1559,7 +1580,7 @@ function getSaiKungOfficialDataStatus() {
 }
 function getSaiKungRoadSurfaceAudit() {
   const residuals = [];
-  let meshCount = 0;
+  let meshCount = 0, worstSample = null;
   for (const ch of chunks.values()) {
     ch.group.traverse((object) => {
       if (!object.userData?.roadSurface || !object.geometry?.attributes?.position) return;
@@ -1568,7 +1589,11 @@ function getSaiKungRoadSurfaceAudit() {
       const stride = Math.max(1, Math.floor(position.count / 180));
       for (let i = 0; i < position.count; i += stride) {
         const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
-        residuals.push(Math.abs(y - (terrainHeight(x, z) + 0.055)));
+        const terrainY = terrainHeight(x, z), residual = Math.abs(y - (terrainY + 0.055));
+        residuals.push(residual);
+        if (!worstSample || residual > worstSample.residualM) {
+          worstSample = { chunk: [ch.cx, ch.cz], x, y, z, terrainY, expectedRoadY: terrainY + 0.055, residualM: residual };
+        }
       }
     });
   }
@@ -1577,6 +1602,7 @@ function getSaiKungRoadSurfaceAudit() {
     sampleCount: residuals.length,
     maxAbsoluteResidualM: residuals.length ? Math.max(...residuals) : null,
     meanAbsoluteResidualM: residuals.length ? residuals.reduce((sum, v) => sum + v, 0) / residuals.length : null,
+    worstSample,
     roadSurfaceLiftAboveTerrainM: 0.055
   };
 }
@@ -4601,7 +4627,7 @@ async function boot() {
   $('load-pct').textContent = '100%';
   $('load-label').textContent = '世界已就緒 · 西貢真實路網 · 全球機場資料庫已載入';
   G.ready = true;
-  if (elevationRefreshPending && elevationTiles.size) refreshElevationWorld();
+  if (elevationRefreshPending && elevationTiles.size) refreshElevationWorld(pendingElevationNewTileCount);
   $('start-btn').classList.remove('hidden');
   $('start-btn').addEventListener('click', startGame);
   updateHUD(0);
