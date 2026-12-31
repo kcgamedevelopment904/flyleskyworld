@@ -24,10 +24,10 @@ export const SAI_KUNG_TOWN_FBX_REGISTRATION = Object.freeze({
   anchorWgs84: null,
   scale: null,
   yawRad: null,
-  registrationRmsMeters: 49.3,
+  registrationRmsMeters: 49.39,
   controlPointCount: 3,
   auditStatus: 'blocked-preliminary-control-fit',
-  auditNote: 'Preliminary three-control similarity fit is about 49.3 m RMS; provisional pier-cluster matches are not approved as a production georeference.'
+  auditNote: 'Preliminary three-control similarity fit is about 49.39 m RMS; provisional pier-cluster matches are not approved as a production georeference.'
 });
 
 export function validateSaiKungTownTransform(transform) {
