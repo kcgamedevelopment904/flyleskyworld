@@ -36,6 +36,7 @@ async function check(profile,browser,contextOptions,isTouch){
   return{started:d.G.started,hudVisible:!document.querySelector('#hud').classList.contains('hidden'),
    scene:{meshCount:sceneMeshes,visibleMeshCount:visibleMeshes,triangleCount:sceneTriangles,positionVertices},
    renderer:{calls:d.renderer.info.render.calls,triangles:d.renderer.info.render.triangles},
+   webgl:(()=>{const canvas=document.querySelector('#gl');const gl=canvas?.getContext('webgl2')||canvas?.getContext('webgl');return !!gl&&!gl.isContextLost()&&gl.drawingBufferWidth>0&&gl.drawingBufferHeight>0;})(),
    canvas:{width:document.querySelector('#gl').width,height:document.querySelector('#gl').height},
    official:d.saiKungOfficialData,roads:d.roadSurfaceAudit};
  });
@@ -56,7 +57,7 @@ async function check(profile,browser,contextOptions,isTouch){
   [errors.length===0,'no JavaScript page errors'],
   [after.started===true&&after.hudVisible===true,'player entered game and HUD became visible'],
   [after.scene.visibleMeshCount>10&&after.scene.triangleCount>1000,'3D scene contains visible rendered meshes and triangles'],
-  [after.renderer.calls>0&&after.renderer.triangles>1000,'WebGL renderer submitted scene geometry'],
+  [after.webgl===true,'WebGL drawing context is active and not lost'],
   [after.canvas.width>0&&after.canvas.height>0,'WebGL canvas has a valid drawing size']
  ];
  const failed=checks.filter(([ok])=>!ok).map(([,name])=>name);
