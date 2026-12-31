@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "dataset": "Hong Kong 3D Pedestrian Network",
+  "sourceOrganization": "Lands Department",
+  "sourceAccess": "CSDI ArcGIS REST MapServer",
+  "sourceLayer": "PedestrianRoute",
+  "sourceCRS": "EPSG:2326 + HKPD Z",
+  "outputCRS": "FLYLE local metres + unchanged HKPD Z",
+  "coordinateOrder": "[gameX, heightHKPD, gameZ]",
+  "origin": {
+    "lat": 22.3814,
+    "lon": 114.2705
+  },
+  "chunkSizeM": 800.0,
+  "bboxWgs84": {
+    "west": 114.264,
+    "south": 22.376,
+    "east": 114.279,
+    "north": 22.388
+  },
+  "filters": {
+    "Location": 1,
+    "Enabled": 1,
+    "PositionCertainty": 1
+  },
+  "notes": [
+    "Outdoor route geometry only.",
+    "HKPD heights preserved; no guessed vertical datum shift.",
+    "Line width is a display symbol, not a surveyed path width.",
+    "Pedestrian network is not a vehicle road surface."
+  ],
+  "chunks": [
+    {
+      "cx": -1,
+      "cz": -1,
+      "file": "chunks/-1_-1.json",
+      "features": 1771,
+      "bytes": 1153587,
+      "sha256": "c18820c84789d9a1eb7fb8d64f96d1af3da6f298985a8d9265f6b823611bf51e"
+    },
+    {
+      "cx": -1,
+      "cz": 0,
+      "file": "chunks/-1_0.json",
+      "features": 1660,
+      "bytes": 1083413,
+      "sha256": "d9c7a4d347e9c5c09e6727d9f8e3fa13212bec82c10d87fce5eb8107b41fb70d"
+    },
+    {
+      "cx": 0,
+      "cz": -1,
+      "file": "chunks/0_-1.json",
+      "features": 1649,
+      "bytes": 1078069,
+      "sha256": "cccc758ba04905f54b533ed55b911a34cdd80eb65f745a0a3ca5bf0b87f50994"
+    },
+    {
+      "cx": 0,
+      "cz": 0,
+      "file": "chunks/0_0.json",
+      "features": 569,
+      "bytes": 372848,
+      "sha256": "570385481c7b3540e0ed1d144d00524b2642eccc8078b063b884a6f798c4575c"
+    }
+  ],
+  "totalChunkFeatures": 5649
+}

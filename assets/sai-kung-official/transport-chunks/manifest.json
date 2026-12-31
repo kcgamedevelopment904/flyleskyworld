@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "source": "Hong Kong Transport Department official map layers",
+  "origin": {
+    "lat": 22.3814,
+    "lon": 114.2705
+  },
+  "chunkSizeM": 800.0,
+  "bboxWgs84": {
+    "west": 114.264,
+    "south": 22.376,
+    "east": 114.279,
+    "north": 22.388
+  },
+  "verticalHandling": "2D source lines are draped to current game terrainHeight.",
+  "railingsNote": "The source has 2D railing centrelines only; 0.82m visual height is a render proxy, not surveyed geometry.",
+  "chunks": [
+    {
+      "cx": -1,
+      "cz": -1,
+      "file": "chunks/-1_-1.json",
+      "markings": 149,
+      "railings": 19,
+      "bytes": 36129,
+      "sha256": "577e6ed5baf94e7d16a4fa4bc7638018163d3f7f7b4956715e2715bb91dda60d"
+    },
+    {
+      "cx": -1,
+      "cz": 0,
+      "file": "chunks/-1_0.json",
+      "markings": 1038,
+      "railings": 560,
+      "bytes": 297441,
+      "sha256": "2f39e3d60d112ada89afebcbacdc5ae9fb42eac71e69a80d35cbe7b90bcf5543"
+    },
+    {
+      "cx": 0,
+      "cz": -1,
+      "file": "chunks/0_-1.json",
+      "markings": 1123,
+      "railings": 2094,
+      "bytes": 489002,
+      "sha256": "4ff771057ad204365b11cf06fdfba10490098bba0f1bbb1c78377f403b62dae8"
+    },
+    {
+      "cx": 0,
+      "cz": 0,
+      "file": "chunks/0_0.json",
+      "markings": 380,
+      "railings": 126,
+      "bytes": 99642,
+      "sha256": "7200170a4259f7b3556fbca49477b65e919d0f4893dbcd91e87f013de515f888"
+    }
+  ]
+}

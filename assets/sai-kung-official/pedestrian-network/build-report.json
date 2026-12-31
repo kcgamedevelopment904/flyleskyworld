@@ -1,0 +1,105 @@
+{
+  "eligibleOutdoorEnabledCertainRecords": 2087,
+  "acceptedRecordsWithClippedGeometry": 2085,
+  "renderedChunkLineSegments": 5649,
+  "chunkCount": 4,
+  "clippedLengthM": 40715.993,
+  "hkpdMinM": 0.02,
+  "hkpdMaxM": 101.03,
+  "featureTypes": {
+    "1": {
+      "name": "Footway",
+      "recordCount": 1749,
+      "lengthM": 38232.712
+    },
+    "2": {
+      "name": "Footbridge",
+      "recordCount": 7,
+      "lengthM": 222.229
+    },
+    "6": {
+      "name": "Traffic Island",
+      "recordCount": 44,
+      "lengthM": 106.32
+    },
+    "7": {
+      "name": "RunIn",
+      "recordCount": 19,
+      "lengthM": 184.013
+    },
+    "11": {
+      "name": "Ramp",
+      "recordCount": 3,
+      "lengthM": 67.066
+    },
+    "12": {
+      "name": "Staircase",
+      "recordCount": 89,
+      "lengthM": 594.768
+    },
+    "23": {
+      "name": "Generalized Walkway inside Park",
+      "recordCount": 5,
+      "lengthM": 170.517
+    },
+    "25": {
+      "name": "Village",
+      "recordCount": 24,
+      "lengthM": 97.912
+    },
+    "30": {
+      "name": "Crossing - Signalized",
+      "recordCount": 12,
+      "lengthM": 83.739
+    },
+    "31": {
+      "name": "Crossing - Zebra",
+      "recordCount": 8,
+      "lengthM": 61.981
+    },
+    "32": {
+      "name": "Crossing - Cautionary",
+      "recordCount": 96,
+      "lengthM": 692.566
+    },
+    "33": {
+      "name": "Crossing - Others",
+      "recordCount": 29,
+      "lengthM": 202.169
+    }
+  },
+  "chunks": [
+    {
+      "cx": -1,
+      "cz": -1,
+      "file": "chunks/-1_-1.json",
+      "features": 1771,
+      "bytes": 1153587,
+      "sha256": "c18820c84789d9a1eb7fb8d64f96d1af3da6f298985a8d9265f6b823611bf51e"
+    },
+    {
+      "cx": -1,
+      "cz": 0,
+      "file": "chunks/-1_0.json",
+      "features": 1660,
+      "bytes": 1083413,
+      "sha256": "d9c7a4d347e9c5c09e6727d9f8e3fa13212bec82c10d87fce5eb8107b41fb70d"
+    },
+    {
+      "cx": 0,
+      "cz": -1,
+      "file": "chunks/0_-1.json",
+      "features": 1649,
+      "bytes": 1078069,
+      "sha256": "cccc758ba04905f54b533ed55b911a34cdd80eb65f745a0a3ca5bf0b87f50994"
+    },
+    {
+      "cx": 0,
+      "cz": 0,
+      "file": "chunks/0_0.json",
+      "features": 569,
+      "bytes": 372848,
+      "sha256": "570385481c7b3540e0ed1d144d00524b2642eccc8078b063b884a6f798c4575c"
+    }
+  ]
+}
