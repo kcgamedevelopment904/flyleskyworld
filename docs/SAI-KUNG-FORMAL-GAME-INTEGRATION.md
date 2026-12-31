@@ -34,3 +34,16 @@
 - Python 單元測試檢查局部座標的區域剪裁、800 m 分塊及高程插值。
 - 主遊戲 Playwright 測試在桌面 Chromium 及 iPad Pro 11 WebKit touch emulation 啟動正式主引擎，驗證四個 overlay chunk、道路網格頂點對 terrainHeight 的殘差，以及成功進入遊戲。
 - WebKit 的 iPad 測試是瀏覽器模擬，不等同於實體 iPad 實測。最終實機確認仍需在真正 iPad Safari 進行。
+
+
+## 2026-12-31 建置紀錄
+
+GitHub Actions run 52918191820 已成功下載官方來源、裁切官方 GIS 圖層、建置 33 幅 iB1000 圖幅及產生遊戲 overlay。
+
+- iB1000：33 幅來源圖幅，32 個向量圖層（詳細圖徵統計見 `assets/sai-kung-official/ib1000/ib1000-build-report.json`）。
+- 三維行人網絡：2,087 條戶外／啟用／位置可信紀錄；2,085 條與遊戲範圍相交；5,649 個分段記錄；剪裁總長約 40,715.993 m；4 個 800 m chunks；HKPD Z 範圍 0.02–101.03 m。
+- 運輸署：529 個官方道路標線來源記錄、303 個欄杆來源記錄；切出 2,690 段標線及 2,799 段欄杆線；4 個 800 m chunks。
+- 官方行人網絡已按 FeatureType 保留樓梯、天橋、斜道、行人過路線及步道等類別；只顯示為行人路徑，不當作汽車道路。
+- 欄杆仍為 2D 來源中心線，遊戲 0.82 m 顯示高只屬視覺代理，不是測量高度。
+
+最新靜態資料已發布於 `assets/sai-kung-official/pedestrian-network/` 及 `assets/sai-kung-official/transport-chunks/`。下一關是基於這個含完整 JSON 資產的分支重新跑桌面 Chromium 和 iPad WebKit touch emulation 整合測試；實體 iPad Safari 尚未實測。
